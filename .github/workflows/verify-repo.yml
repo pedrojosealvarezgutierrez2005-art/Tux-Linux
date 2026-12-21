@@ -1,0 +1,69 @@
+name: Verify repository
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-apt-repo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev gzip
+
+      - name: Regenerate Packages index and compare
+        run: |
+          set -e
+          cd docs
+          dpkg-scanpackages --arch i386 pool /dev/null > /tmp/Packages.new 2>/dev/null
+          if ! diff -q main/binary-i386/Packages /tmp/Packages.new; then
+            echo "Packages index is out of date. Regenerate with dpkg-scanpackages."
+            diff main/binary-i386/Packages /tmp/Packages.new || true
+            exit 1
+          fi
+          echo "Packages index OK"
+
+      - name: Verify Release checksums
+        run: |
+          set -e
+          cd docs/dists/stable
+          python3 - <<'PY'
+          import hashlib, os, re
+          text = open('Release').read()
+          ok = True
+          for line in text.splitlines():
+              m = re.match(r'^ ([0-9a-f]+) (\d+) (.+)$', line)
+              if m:
+                  digest, size, path = m.groups()
+                  target = os.path.join('.', path)
+                  if not os.path.exists(target):
+                      print('MISSING:', path); ok = False; continue
+                  h = hashlib.sha256()
+                  data = open(target,'rb').read()
+                  h.update(data)
+                  if str(len(data)) != size:
+                      print('SIZE MISMATCH:', path); ok = False
+                  if len(digest) == 64 and h.hexdigest() != digest:
+                      print('SHA256 MISMATCH:', path); ok = False
+          if not ok:
+              raise SystemExit(1)
+          print('Release checksums OK')
+          PY
+
+  verify-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check README exists and has sections
+        run: |
+          test -f README.md
+          grep -q "## Como se construyo la ISO" README.md
+          grep -q "## Rendimiento" README.md
+          grep -q "## Actualizaciones" README.md
+          echo "README OK"
