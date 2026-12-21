@@ -84,6 +84,11 @@ Las nuevas versiones del ISO se publican en Releases.
 - Sistema base (antiX/Debian): foros de antiX (antixforum.com) y documentacion de Debian.
 - Hardware (Acer Aspire One): foros de antiX, que tienen mucha info sobre este modelo.
 
+## Contacto y donaciones
+
+- Telegram: https://t.me/Peterjosep
+- Se aceptan donaciones para apoyar el desarrollo de Tux Linux.
+
 ## Licencia
 
 Basado en antiX (Debian). Los scripts y configuracion propios de Tux Linux se
