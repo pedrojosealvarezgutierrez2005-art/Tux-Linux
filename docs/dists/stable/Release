@@ -1,0 +1,16 @@
+Origin: Tux Linux
+Label: Tux Linux
+Suite: stable
+Codename: stable
+Architectures: i386 all
+Components: main
+Description: Tux Linux apt repository
+MD5Sum:
+ 9a56478e3535892c26b14b328e66c3fb 539 main/binary-i386/Packages
+ 170d5c071d3f94cfa3d76abe7b414c88 403 main/binary-i386/Packages.gz
+SHA1:
+ 206d4fc1d641e5a13f0181a09c7910e9af9f0e9b 539 main/binary-i386/Packages
+ 8e3868083f09f92eeb37330769a3c320263c86e5 403 main/binary-i386/Packages.gz
+SHA256:
+ 941df650e9f0a28fac0200c19b682288b73847267dfaa3b4c5e286d99cd4ce10 539 main/binary-i386/Packages
+ 66dacee6e775ad27ab500faeba60806ecce437b3801fadd5ce178ab7ed41f3df 403 main/binary-i386/Packages.gz

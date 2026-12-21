@@ -1,0 +1,14 @@
+Package: tux-linux
+Version: 1.0-1
+Architecture: all
+Maintainer: Pedro Jose Alvarez <pedrojosealvarezgutierrez2005-art@users.noreply.github.com>
+Filename: pool/main/t/tux-linux/tux-linux_1.0-1_all.deb
+Size: 4359662
+MD5sum: d0a8bde32dd9c009cd52605a8ad2eb55
+SHA1: ee650632655f8c97a08d16aed8958a1c9a5fe2a0
+SHA256: e368359b9008f2e672e97935afa4bcd72098da26ac1370a9f90d2d649e8f5d34
+Section: misc
+Priority: optional
+Description: Tux Linux overlay files (scripts, menu, config)
+ Tux Linux 1.0 specific scripts, IceWM menu and configuration files.
+
