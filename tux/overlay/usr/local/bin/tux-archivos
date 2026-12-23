@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tux Linux 1.0 - gestor de archivos (PCManFM con tema Tux)
+exec pcmanfm "$@"

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Actualizar Tux
+Name[es]=Actualizar Tux
+Comment=Busca e instala actualizaciones del sistema
+Comment[es]=Busca e instala actualizaciones del sistema
+Exec=/usr/local/bin/tux-actualizar
+Icon=tux-actualizaciones
+Terminal=false
+Categories=System;
+StartupNotify=true
+NoDisplay=true

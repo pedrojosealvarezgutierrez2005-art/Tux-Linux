@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Apagar, reiniciar o cerrar sesión en Tux Linux 1.0."""
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gtk  # noqa: E402
+
+EXTRA_CSS = b"""
+.tux-power { background-color: #132b2f; border: 1px solid #3b6b6e; border-radius: 16px; }
+.tux-pbtn { background-color: #203e42; border: 1px solid #2e5256; border-radius: 12px; padding: 12px 8px; font-size: 12px; }
+.tux-pbtn:hover { background-color: #189694; border-color: #26c2ba; }
+.tux-red-btn { background-color: #4a2019; border-color: #e06850; }
+.tux-red-btn:hover { background-color: #e06850; border-color: #f29a86; }
+"""
+
+
+class Salir(Gtk.Window):
+    def __init__(self):
+        Gtk.Window.__init__(self, title="Apagar el equipo")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_keep_above(True)
+        self.set_accept_focus(True)
+        self.set_focus_on_map(True)
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", lambda w, e: (Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None))
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        root.get_style_context().add_class("tux-power")
+        root.set_border_width(22)
+        self.add(root)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        head.pack_start(T.icon_image("tux-apagar", 40), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        col.set_valign(Gtk.Align.CENTER)
+        col.pack_start(T.label("¿Qué quieres hacer?", "tux-h1"), False, False, 0)
+        col.pack_start(T.label("Sesión de tux en Tux Linux 1.0", "tux-muted"), False, False, 0)
+        head.pack_start(col, True, True, 0)
+        root.pack_start(head, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
+        opts = [
+            ("Apagar", "tux-apagar", "tux-red-btn", self.apagar),
+            ("Reiniciar", "tux-ligero", None, self.reiniciar),
+            ("Cerrar sesión", "tux-usuario", None, self.cerrar_sesion),
+            ("Cancelar", "tux-cerrar", None, self.close),
+        ]
+        for i, (name, icon, extra, cb) in enumerate(opts):
+            b = T.button(name, icon=icon, size=28, onclick=cb)
+            b.get_style_context().add_class("tux-pbtn")
+            if extra:
+                b.get_style_context().add_class(extra)
+            b.set_size_request(140, 84)
+            grid.attach(b, i % 2, i // 2, 1, 1)
+        root.pack_start(grid, True, True, 0)
+
+        self.set_default_size(360, 280)
+
+    def apagar(self):
+        T.spawn(["sudo", "-n", "poweroff"])
+        Gtk.main_quit()
+
+    def reiniciar(self):
+        T.spawn(["sudo", "-n", "reboot"])
+        Gtk.main_quit()
+
+    def cerrar_sesion(self):
+        # Deja la consola iniciada como tux; al salir se vuelve a abrir el escritorio
+        T.write(os.path.join(T.CONF_DIR, "sin-autologin"), "1\n")
+        T.spawn(["pkill", "-x", "icewm"])
+        Gtk.main_quit()
+
+    def close(self):
+        Gtk.main_quit()
+
+
+def main():
+    T.install_css(EXTRA_CSS)
+    win = Salir()
+    win.show_all()
+    win.present()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

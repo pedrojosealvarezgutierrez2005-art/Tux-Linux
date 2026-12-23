@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tienda Tux
+Name[es]=Tienda Tux
+Comment=Instala y quita programas ligeros
+Comment[es]=Instala y quita programas ligeros
+Exec=/usr/local/bin/tux-tienda
+Icon=tux-tienda
+Terminal=false
+Categories=System;PackageManager;
+StartupNotify=true

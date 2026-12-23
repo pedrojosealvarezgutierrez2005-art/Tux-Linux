@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Navegador
+Name[es]=Navegador
+Comment=Navegador ligero (NetSurf)
+Comment[es]=Navegador ligero (NetSurf)
+Exec=/usr/local/bin/tux-navegador %u
+Icon=tux-navegador
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true

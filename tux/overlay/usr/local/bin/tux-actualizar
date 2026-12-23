@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tux Linux 1.0 - actualizaciones manuales desde una terminal
+exec lxterminal -e /usr/local/bin/tux-actualizar-run

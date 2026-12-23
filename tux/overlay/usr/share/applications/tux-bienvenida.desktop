@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Bienvenida
+Name[es]=Bienvenida
+Comment=Guía rápida de Tux Linux 1.0
+Comment[es]=Guía rápida de Tux Linux 1.0
+Exec=/usr/local/bin/tux-bienvenida
+Icon=tux-bienvenida
+Terminal=false
+Categories=Utility;
+StartupNotify=true

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Tux Linux 1.0 - busca e instala actualizaciones (se abre en LXTerminal)
+clear
+echo "Tux Linux 1.0 - actualizaciones del sistema"
+echo "=========================================="
+echo
+sudo -n apt-get update || { echo "No se pudo conectar con los servidores."; }
+# Sin preguntas: si un paquete cambio de configuracion se conserva la actual
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y \
+	-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+echo
+notify-send -a "Tux Linux" -i tux-actualizaciones "Actualizaciones" "Comprobación terminada."
+echo "Listo. Pulsa Enter para cerrar."
+read _ || true

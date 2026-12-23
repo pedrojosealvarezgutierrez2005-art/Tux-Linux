@@ -1,0 +1,75 @@
+# Tux Linux 1.0 - notificaciones (dunst) con el aspecto de Tux
+[global]
+    monitor = 0
+    follow = none
+    width = (300, 300)
+    height = (0, 240)
+    origin = top-right
+    offset = (12, 12)
+    scale = 1
+    notification_limit = 6
+    progress_bar = true
+    progress_bar_height = 6
+    progress_bar_frame_width = 1
+    progress_bar_min_width = 150
+    progress_bar_max_width = 300
+    progress_bar_corner_radius = 3
+    indicate_hidden = yes
+    transparency = 0
+    separator_height = 0
+    padding = 10
+    horizontal_padding = 12
+    text_icon_padding = 10
+    frame_width = 1
+    gap_size = 8
+    frame_color = "#26c2ba"
+    separator_color = frame
+    sort = yes
+    idle_threshold = 120
+    font = Noto Sans 9
+    line_height = 0
+    markup = full
+    format = "<b>%s</b>\n%b"
+    alignment = left
+    vertical_alignment = center
+    show_age_threshold = 60
+    ellipsize = middle
+    ignore_newline = no
+    stack_duplicates = true
+    hide_duplicate_count = false
+    show_indicators = no
+    icon_position = left
+    min_icon_size = 24
+    max_icon_size = 40
+    icon_path = /usr/share/icons/TuxIcons/32x32/apps:/usr/share/icons/TuxIcons/32x32/status
+    icon_theme = TuxIcons
+    enable_recursive_icon_lookup = false
+    sticky_history = no
+    history_length = 8
+    dmenu = /usr/local/bin/tux-menu
+    browser = /usr/local/bin/tux-navegador
+    always_run_script = true
+    title = Tux Linux
+    class = TuxNotificacion
+    corner_radius = 10
+    ignore_dbusclose = false
+    force_xwayland = false
+    force_xdgpropertize = false
+
+[urgency_low]
+    background = "#163236"
+    foreground = "#98b6ba"
+    frame_color = "#2e5256"
+    timeout = 4
+
+[urgency_normal]
+    background = "#163236"
+    foreground = "#eaf4f4"
+    frame_color = "#26c2ba"
+    timeout = 6
+
+[urgency_critical]
+    background = "#3a1e1a"
+    foreground = "#eaf4f4"
+    frame_color = "#e06850"
+    timeout = 0

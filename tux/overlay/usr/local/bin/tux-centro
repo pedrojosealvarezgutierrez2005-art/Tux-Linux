@@ -1,0 +1,986 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Centro Tux: panel de control de Tux Linux 1.0.
+
+Páginas: Red (ConnMan), Pantalla, Sonido, Energía, Apariencia, Modo ligero,
+Actualizaciones y Acerca de Tux.
+Uso: tux-centro [--pagina=red|pantalla|sonido|energia|apariencia|ligero|actualizaciones|acerca]
+"""
+import glob
+import os
+import re
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk  # noqa: E402
+
+EXTRA_CSS = b"""
+.tux-content { background-color: #132b2f; }
+.tux-page-title { font-size: 19px; font-weight: bold; color: #eaf4f4; }
+.tux-section { font-size: 10px; color: #98b6ba; font-weight: bold; }
+.tux-big { font-size: 24px; font-weight: bold; color: #eaf4f4; }
+.tux-link { background-color: transparent; border: none; color: #26c2ba; font-size: 11px; padding: 2px 4px; }
+.tux-link:hover { color: #7fe0d8; background-color: transparent; }
+.tux-err { color: #f2b233; font-size: 11px; }
+.tux-wifiname { font-size: 13px; font-weight: bold; color: #eaf4f4; }
+.tux-wifisub { font-size: 10px; color: #26c2ba; }
+.tux-wifisub-off { font-size: 10px; color: #98b6ba; }
+"""
+
+PAGES = [
+    ("red", "Red", "tux-red"),
+    ("pantalla", "Pantalla", "tux-pantalla"),
+    ("sonido", "Sonido", "tux-volumen"),
+    ("energia", "Energía", "tux-energia"),
+    ("apariencia", "Apariencia", "tux-apariencia"),
+    ("ligero", "Modo ligero", "tux-ligero"),
+    ("__sep__", "SISTEMA", None),
+    ("actualizaciones", "Actualizaciones", "tux-actualizaciones"),
+    ("acerca", "Acerca de Tux", "tux-centro"),
+]
+
+WALLPAPERS = [
+    ("Tux (verde azulado)", "/usr/share/tux/wallpapers/tux.png"),
+    ("Tux noche", "/usr/share/tux/wallpapers/tux-noche.png"),
+    ("Tux amanecer", "/usr/share/tux/wallpapers/tux-amanecer.png"),
+]
+
+
+# ---------------------------------------------------------------- ConnMan
+def cm_technologies():
+    """Lee «connmanctl technologies» y devuelve {tipo: {prop: valor}}."""
+    res = T.run(["sudo", "-n", "connmanctl", "technologies"], 8)
+    techs = {}
+    cur = None
+    for line in (res.stdout or "").splitlines():
+        s = line.strip()
+        if s.startswith("/net/connman/technology/"):
+            cur = s.rsplit("/", 1)[-1]
+            techs[cur] = {}
+        elif cur and " = " in s:
+            k, v = s.split(" = ", 1)
+            techs[cur][k.strip()] = v.strip()
+    return techs
+
+
+def cm_services():
+    res = T.run(["sudo", "-n", "connmanctl", "services"], 8)
+    svcs = []
+    for line in (res.stdout or "").splitlines():
+        tok = line.split()
+        if len(tok) < 2:
+            continue
+        svc_id = tok[-1]
+        if "_" not in svc_id:
+            continue
+        state = tok[0]
+        name = " ".join(tok[1:-1]) or "Red oculta"
+        svcs.append({
+            "id": svc_id, "name": name, "state": state,
+            "connected": state.startswith("*"),
+            "type": svc_id.split("_", 1)[0],
+            "secured": svc_id.endswith(("psk", "wep", "ieee8021x")),
+        })
+    svcs.sort(key=lambda s: (not s["connected"], s["name"].lower()))
+    return svcs
+
+
+def cm_cmd(args, timeout=30, inp=None):
+    res = T.run(["sudo", "-n", "connmanctl"] + args, timeout, inp=inp)
+    txt = (res.stdout or "").strip()
+    bad = (res.returncode != 0) or ("Error" in txt) or ("Invalid" in txt) or ("not available" in txt)
+    return (not bad), txt
+
+
+class Centro(Gtk.Window):
+    def __init__(self, pagina="red"):
+        Gtk.Window.__init__(self, title="Centro Tux")
+        self.set_default_size(880, 560)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.connect("destroy", Gtk.main_quit)
+        self.nav_buttons = {}
+        self.refreshers = {}
+
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.add(root)
+
+        # ------------------------------------------------ barra lateral
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        side.get_style_context().add_class("tux-side")
+        side.set_size_request(210, -1)
+        side.set_border_width(12)
+        root.pack_start(side, False, False, 0)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.pack_start(T.icon_image("tux", 30), False, False, 0)
+        head.pack_start(T.label("Centro Tux", "tux-side-title"), True, True, 0)
+        head.set_margin_bottom(10)
+        side.pack_start(head, False, False, 0)
+
+        for key, name, icon in PAGES:
+            if key == "__sep__":
+                sp = Gtk.Separator()
+                sp.get_style_context().add_class("tux-sep")
+                sp.set_margin_top(8)
+                sp.set_margin_bottom(6)
+                side.pack_start(sp, False, False, 0)
+                lb = T.label(name, "tux-section")
+                lb.set_margin_start(4)
+                side.pack_start(lb, False, False, 0)
+                continue
+            b = Gtk.Button()
+            b.get_style_context().add_class("tux-nav")
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            box.pack_start(T.icon_image(icon, 20), False, False, 0)
+            lb = Gtk.Label(label=name)
+            lb.set_xalign(0.0)
+            box.pack_start(lb, True, True, 0)
+            b.add(box)
+            b.connect("clicked", lambda _w, k=key: self.show_page(k))
+            side.pack_start(b, False, False, 0)
+            self.nav_buttons[key] = b
+
+        side.pack_start(Gtk.Box(), True, True, 0)
+        side.pack_start(T.label("Tux Linux 1.0", "tux-tiny"), False, False, 0)
+        side.pack_start(T.label("antiX 26.1 · 386", "tux-tiny"), False, False, 0)
+
+        # ------------------------------------------------ contenido
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.stack.set_margin_start(20)
+        self.stack.set_margin_end(20)
+        self.stack.set_margin_top(14)
+        self.stack.set_margin_bottom(14)
+        root.pack_start(self.stack, True, True, 0)
+
+        builders = {
+            "red": self.page_red, "pantalla": self.page_pantalla,
+            "sonido": self.page_sonido, "energia": self.page_energia,
+            "apariencia": self.page_apariencia, "ligero": self.page_ligero,
+            "actualizaciones": self.page_actualizaciones, "acerca": self.page_acerca,
+        }
+        for key, fn in builders.items():
+            page = fn()
+            self.stack.add_named(page, key)
+
+        self.pagina_inicial = pagina if pagina in builders else "red"
+        self.show_page(self.pagina_inicial)
+
+    # ---------------------------------------------------------------- navegacion
+    def show_page(self, key):
+        self.stack.set_visible_child_name(key)
+        for k, b in self.nav_buttons.items():
+            ctx = b.get_style_context()
+            if k == key:
+                ctx.add_class("tux-nav-active")
+            else:
+                ctx.remove_class("tux-nav-active")
+        fn = self.refreshers.get(key)
+        if fn:
+            try:
+                fn()
+            except Exception:
+                pass
+
+    def page_box(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.get_style_context().add_class("tux-content")
+        return box
+
+    def scrolled(self, child):
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_shadow_type(Gtk.ShadowType.NONE)
+        sw.add(child)
+        sw.set_vexpand(True)
+        return sw
+
+    # ================================================================ RED
+    def page_red(self):
+        page = self.page_box()
+        page.pack_start(T.label("Red", "tux-page-title"), False, False, 0)
+
+        # ---- Wi-Fi
+        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        card.get_style_context().add_class("tux-card")
+        card.pack_start(T.icon_image("tux-red", 24), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        col.pack_start(T.label("Wi-Fi", "tux-h2"), False, False, 0)
+        self.red_wifi_state = T.label("Comprobando…", "tux-wifisub")
+        col.pack_start(self.red_wifi_state, False, False, 0)
+        card.pack_start(col, True, True, 0)
+        self.red_wifi_sw = Gtk.Switch()
+        self.red_wifi_sw.set_valign(Gtk.Align.CENTER)
+        self.red_wifi_sw.connect("state-set", self.on_red_wifi)
+        card.pack_start(self.red_wifi_sw, False, False, 0)
+        page.pack_start(card, False, False, 0)
+
+        self.red_msg = T.label("", "tux-err", wrap=True, maxw=70)
+        page.pack_start(self.red_msg, False, False, 0)
+
+        self.red_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.pack_start(self.scrolled(self.red_list), True, True, 0)
+
+        page.pack_start(T.label("Wi-Fi gestionado por ConnMan", "tux-tiny"), False, False, 0)
+
+        # ---- Tux Enlace (telefono)
+        ecard = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        ecard.get_style_context().add_class("tux-card")
+        ecard.pack_start(T.icon_image("tux-enlace", 24), False, False, 0)
+        ecol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        ecol.pack_start(T.label("Tux Enlace: tu teléfono", "tux-h2"), False, False, 0)
+        ecol.pack_start(T.label("Pasa archivos y música, comparte el portapapeles y controla el equipo desde "
+                                "el móvil por Wi-Fi o desde su punto de acceso.", "tux-muted", wrap=True, maxw=50),
+                        False, False, 0)
+        ecard.pack_start(ecol, True, True, 0)
+        ecard.pack_start(T.button("Abrir", icon="tux-enlace", onclick=lambda: T.spawn("/usr/local/bin/tux-enlace")),
+                         False, False, 0)
+        page.pack_start(ecard, False, False, 6)
+
+        self._red_loading = False
+        self.refreshers["red"] = self.refresh_red
+        return page
+
+    def red_warn(self, text):
+        self.red_msg.set_text(text or "")
+
+    def refresh_red(self):
+        self._red_loading = True
+        try:
+            techs = cm_technologies()
+            wifi = techs.get("wifi")
+            if wifi is not None:
+                self.red_wifi_sw.set_sensitive(True)
+                self.red_wifi_sw.set_active(wifi.get("Powered") == "True")
+                if wifi.get("Powered") == "True":
+                    self.red_wifi_state.set_text("Activado")
+                    self.red_wifi_state.get_style_context().add_class("tux-teal")
+                else:
+                    self.red_wifi_state.set_text("Desactivado")
+                    self.red_wifi_state.get_style_context().remove_class("tux-teal")
+            elif techs:
+                self.red_wifi_sw.set_sensitive(False)
+                self.red_wifi_sw.set_active(False)
+                self.red_wifi_state.set_text("No se detecta tarjeta Wi-Fi")
+            else:
+                self.red_wifi_sw.set_sensitive(False)
+                self.red_wifi_state.set_text("ConnMan no responde")
+
+            T.clear(self.red_list)
+            svcs = cm_services()
+            ips = T.ipv4_list()
+            ip_txt = ", ".join("%s: %s" % (i, a) for i, a in ips)
+
+            wifis = [s for s in svcs if s["type"] in ("wifi", "p2p")]
+            wires = [s for s in svcs if s["type"] in ("ethernet", "gadget", "bluetooth")]
+
+            lb = T.label("Redes disponibles", "tux-section")
+            lb.set_margin_top(4)
+            self.red_list.pack_start(lb, False, False, 0)
+
+            if not wifi:
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                row.get_style_context().add_class("tux-card")
+                row.pack_start(T.icon_image("tux-red", 22), False, False, 0)
+                row.pack_start(T.label("Sin Wi-Fi en este equipo. Usa el cable de red.", "tux-muted",
+                                       wrap=True, maxw=60), True, True, 0)
+                self.red_list.pack_start(row, False, False, 0)
+            elif wifi.get("Powered") != "True":
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                row.get_style_context().add_class("tux-card")
+                row.pack_start(T.icon_image("tux-red", 22), False, False, 0)
+                row.pack_start(T.label("Activa el Wi-Fi para ver las redes cercanas.", "tux-muted",
+                                       wrap=True, maxw=60), True, True, 0)
+                self.red_list.pack_start(row, False, False, 0)
+            elif not wifis:
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                row.get_style_context().add_class("tux-card")
+                row.pack_start(T.icon_image("tux-red", 22), False, False, 0)
+                row.pack_start(T.label("No se ven redes. Pulsa «Buscar redes» o acerca el equipo al router.",
+                                       "tux-muted", wrap=True, maxw=60), True, True, 0)
+                self.red_list.pack_start(row, False, False, 0)
+
+            for s in wifis:
+                self.red_list.pack_start(self.red_service_row(s, ip_txt), False, False, 0)
+
+            # ---- Otras conexiones
+            lb2 = T.label("Otras conexiones", "tux-section")
+            lb2.set_margin_top(8)
+            self.red_list.pack_start(lb2, False, False, 0)
+
+            eth = techs.get("ethernet")
+            eth_conn = [s for s in wires if s["connected"]]
+            eth_state = "Desconectado"
+            if eth_conn:
+                eth_state = "Conectado" + (" · " + ip_txt if ip_txt else "")
+            elif eth and eth.get("Powered") == "False":
+                eth_state = "Desactivado"
+            elif eth is None and not wires:
+                eth_state = "Sin cable detectado"
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            row.get_style_context().add_class("tux-card-on" if eth_conn else "tux-card")
+            row.pack_start(T.icon_image("tux-volumen" if False else "tux-pantalla" if False else "tux-red", 22),
+                           False, False, 0)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            col.pack_start(T.label("Cable (Ethernet)", "tux-h2"), False, False, 0)
+            col.pack_start(T.label(eth_state, "tux-wifisub" if eth_conn else "tux-wifisub-off",
+                                   wrap=True, maxw=52), False, False, 0)
+            row.pack_start(col, True, True, 0)
+            if eth is not None:
+                sw = Gtk.Switch()
+                sw.set_valign(Gtk.Align.CENTER)
+                sw.set_active(eth.get("Powered") == "True")
+                sw.connect("state-set", self.on_red_eth)
+                row.pack_start(sw, False, False, 0)
+            self.red_list.pack_start(row, False, False, 0)
+
+            # ---- Modo avion
+            avion = bool(techs) and all(t.get("Powered") == "False" for t in techs.values())
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            row.get_style_context().add_class("tux-card")
+            row.pack_start(T.icon_image("tux-ligero", 22), False, False, 0)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            col.pack_start(T.label("Modo avión", "tux-h2"), False, False, 0)
+            col.pack_start(T.label("Apagado" if not avion else "Activado (sin Wi-Fi ni cable)",
+                                   "tux-wifisub-off"), False, False, 0)
+            row.pack_start(col, True, True, 0)
+            sw = Gtk.Switch()
+            sw.set_valign(Gtk.Align.CENTER)
+            sw.set_active(avion)
+            sw.set_sensitive(bool(techs))
+            sw.connect("state-set", self.on_red_plane)
+            row.pack_start(sw, False, False, 0)
+            self.red_list.pack_start(row, False, False, 0)
+
+            # ---- botones
+            btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btns.pack_start(Gtk.Box(), True, True, 0)
+            btns.pack_start(T.button("Buscar redes", icon="tux-buscar", onclick=self.red_scan), False, False, 0)
+            self.red_list.pack_start(btns, False, False, 4)
+            self.red_list.show_all()
+        finally:
+            self._red_loading = False
+
+    def red_service_row(self, s, ip_txt):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.get_style_context().add_class("tux-card-on" if s["connected"] else "tux-card")
+        row.pack_start(T.icon_image("tux-red", 22), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        col.pack_start(T.label(s["name"], "tux-wifiname"), False, False, 0)
+        if s["connected"]:
+            sub = "Conectado" + (" · IP " + ip_txt if ip_txt else "")
+            col.pack_start(T.label(sub, "tux-wifisub", wrap=True, maxw=50), False, False, 0)
+        elif s["secured"]:
+            col.pack_start(T.label("Protegida (WPA/WPA2)", "tux-wifisub-off"), False, False, 0)
+        else:
+            col.pack_start(T.label("Red abierta", "tux-wifisub-off"), False, False, 0)
+        row.pack_start(col, True, True, 0)
+        if s["connected"]:
+            b = T.button("Desconectar", onclick=lambda: self.red_disconnect(s))
+            row.pack_start(b, False, False, 0)
+        else:
+            b = T.button("Conectar", icon=None, onclick=lambda: self.red_connect(s))
+            row.pack_start(b, False, False, 0)
+        return row
+
+    def on_red_wifi(self, _sw, state):
+        if self._red_loading:
+            return False
+        ok, txt = cm_cmd(["enable" if state else "disable", "wifi"])
+        if not ok:
+            self.red_warn("No se pudo cambiar el Wi-Fi: " + txt.splitlines()[-1] if txt else "Error de ConnMan")
+        GLib.timeout_add(500, lambda: (self.refresh_red(), False)[1])
+        return False
+
+    def on_red_eth(self, _sw, state):
+        if self._red_loading:
+            return False
+        cm_cmd(["enable" if state else "disable", "ethernet"])
+        GLib.timeout_add(800, lambda: (self.refresh_red(), False)[1])
+        return False
+
+    def on_red_plane(self, _sw, state):
+        if self._red_loading:
+            return False
+        for tech in ("wifi", "ethernet"):
+            cm_cmd(["disable" if state else "enable", tech])
+        GLib.timeout_add(800, lambda: (self.refresh_red(), False)[1])
+        return False
+
+    def red_scan(self):
+        cm_cmd(["scan", "wifi"], 12)
+        GLib.timeout_add(1500, lambda: (self.refresh_red(), False)[1])
+
+    def ask_password(self, name):
+        dlg = Gtk.Dialog(title="Contraseña Wi-Fi", transient_for=self, modal=True)
+        dlg.set_default_size(340, -1)
+        area = dlg.get_content_area()
+        area.set_border_width(14)
+        area.set_spacing(8)
+        area.pack_start(T.label("Red «%s»" % name, "tux-h2"), False, False, 0)
+        area.pack_start(T.label("Escribe la contraseña (WPA/WPA2) de la red:", "tux-muted",
+                                wrap=True, maxw=36), False, False, 0)
+        entry = Gtk.Entry()
+        entry.set_visibility(False)
+        entry.set_placeholder_text("Contraseña")
+        entry.connect("activate", lambda _e: dlg.response(Gtk.ResponseType.OK))
+        area.pack_start(entry, False, False, 0)
+        dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        dlg.add_button("Conectar", Gtk.ResponseType.OK)
+        dlg.show_all()
+        resp = dlg.run()
+        pwd = entry.get_text()
+        dlg.destroy()
+        if resp == Gtk.ResponseType.OK and pwd:
+            return pwd
+        return None
+
+    def red_connect(self, s):
+        self.red_warn("")
+        pwd = None
+        if s["secured"]:
+            pwd = self.ask_password(s["name"])
+            if pwd is None:
+                return
+        self.red_warn("Conectando a «%s»…" % s["name"])
+        ok, txt = cm_cmd(["connect", s["id"]], 40, inp=(pwd + "\n") if pwd else None)
+        if ok:
+            T.notify("Red", "Conectado a %s" % s["name"], "tux-red")
+            self.red_warn("")
+        else:
+            line = [l for l in txt.splitlines() if l.strip()]
+            self.red_warn("No se pudo conectar: " + (line[-1] if line else "revisa la contraseña"))
+        GLib.timeout_add(1500, lambda: (self.refresh_red(), False)[1])
+
+    def red_disconnect(self, s):
+        cm_cmd(["disconnect", s["id"]], 15)
+        GLib.timeout_add(1000, lambda: (self.refresh_red(), False)[1])
+
+    # ================================================================ PANTALLA
+    def page_pantalla(self):
+        page = self.page_box()
+        page.pack_start(T.label("Pantalla", "tux-page-title"), False, False, 0)
+        self.pan_info = T.label("", "tux-muted")
+        page.pack_start(self.pan_info, False, False, 0)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.get_style_context().add_class("tux-card")
+        card.pack_start(T.label("Resolución", "tux-h2"), False, False, 0)
+        self.pan_combo = Gtk.ComboBoxText()
+        card.pack_start(self.pan_combo, False, False, 0)
+        card.pack_start(T.button("Aplicar resolución", icon="tux-pantalla", onclick=self.apply_res),
+                        False, False, 0)
+        page.pack_start(card, False, False, 0)
+
+        bcard = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        bcard.get_style_context().add_class("tux-card")
+        bcard.pack_start(T.label("Brillo", "tux-h2"), False, False, 0)
+        self.bri_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 5)
+        self.bri_scale.set_digits(0)
+        self.bri_scale.connect("value-changed", self.apply_brightness)
+        bcard.pack_start(self.bri_scale, False, False, 0)
+        self.bri_label = T.label("", "tux-muted")
+        bcard.pack_start(self.bri_label, False, False, 0)
+        page.pack_start(bcard, False, False, 0)
+        page.pack_start(T.label("Se aplica al momento, sin reiniciar la sesión.", "tux-tiny"), False, False, 0)
+
+        self._bri_loading = False
+        self.refreshers["pantalla"] = self.refresh_pantalla
+        return page
+
+    def refresh_pantalla(self):
+        txt = T.out(["xrandr", "--query"], 5)
+        current = ""
+        modes = []
+        for line in txt.splitlines():
+            if "*" in line and "x" in line:
+                parts = line.split()
+                if parts and "x" in parts[0]:
+                    current = parts[0]
+                for tok in parts:
+                    m = re.match(r"^(\d+x\d+)$", tok.strip("+*"))
+                    if m and m.group(1) not in modes:
+                        modes.append(m.group(1))
+        self.pan_combo.remove_all()
+        for m in modes:
+            self.pan_combo.append_text(m)
+        if current in modes:
+            self.pan_combo.set_active(modes.index(current))
+        self.pan_info.set_text("Resolución actual: %s" % (current or "desconocida"))
+
+        bl = glob.glob("/sys/class/backlight/*")
+        self._bri_loading = True
+        if bl:
+            base = bl[0]
+            try:
+                cur = int(T.read(os.path.join(base, "brightness")).strip() or "0")
+                mx = int(T.read(os.path.join(base, "max_brightness")).strip() or "100")
+                pct = max(5, int(round(cur * 100.0 / max(1, mx))))
+                self.bri_scale.set_sensitive(True)
+                self.bri_scale.set_value(pct)
+                self.bri_label.set_text("Brillo al %d %%" % pct)
+            except Exception:
+                self.bri_scale.set_sensitive(False)
+                self.bri_label.set_text("Brillo no disponible")
+        else:
+            self.bri_scale.set_sensitive(False)
+            self.bri_label.set_text("Brillo no disponible en este equipo (se usa el del teclado)")
+        self._bri_loading = False
+
+    def apply_res(self):
+        mode = self.pan_combo.get_active_text()
+        if not mode:
+            return
+        res = T.run(["xrandr", "-s", mode], 8)
+        if res.returncode == 0:
+            T.notify("Pantalla", "Resolución cambiada a %s" % mode, "tux-pantalla")
+        else:
+            T.notify("Pantalla", "No se pudo cambiar la resolución", "tux-pantalla")
+        GLib.timeout_add(800, lambda: (self.refresh_pantalla(), False)[1])
+
+    def apply_brightness(self, scale):
+        if self._bri_loading:
+            return
+        pct = int(scale.get_value())
+        bl = glob.glob("/sys/class/backlight/*")
+        self.bri_label.set_text("Brillo al %d %%" % pct)
+        if not bl:
+            return
+        base = bl[0]
+        try:
+            mx = int(T.read(os.path.join(base, "max_brightness")).strip() or "100")
+            val = int(round(pct * mx / 100.0))
+            T.run(["sudo", "-n", "sh", "-c", "echo %d > %s/brightness" % (val, base)], 3)
+        except Exception:
+            pass
+
+    # ================================================================ SONIDO
+    def page_sonido(self):
+        page = self.page_box()
+        page.pack_start(T.label("Sonido", "tux-page-title"), False, False, 0)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.get_style_context().add_class("tux-card")
+        card.pack_start(T.label("Volumen general", "tux-h2"), False, False, 0)
+        self.son_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        self.son_scale.set_digits(0)
+        self.son_scale.connect("value-changed", self.apply_volume)
+        card.pack_start(self.son_scale, False, False, 0)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.son_label = T.label("", "tux-muted")
+        row.pack_start(self.son_label, True, True, 0)
+        self.son_mute = T.button("Silenciar", icon="tux-volumen", onclick=self.toggle_mute)
+        row.pack_start(self.son_mute, False, False, 0)
+        card.pack_start(row, False, False, 0)
+        page.pack_start(card, False, False, 0)
+        self.son_note = T.label("", "tux-tiny", wrap=True, maxw=70)
+        page.pack_start(self.son_note, False, False, 0)
+        self._son_loading = False
+        self.refreshers["sonido"] = self.refresh_sonido
+        return page
+
+    def amixer(self, args):
+        return T.run(["amixer", "-c", "0"] + args, 5)
+
+    def refresh_sonido(self):
+        res = self.amixer(["sget", "Master"])
+        txt = res.stdout or ""
+        if res.returncode != 0 or "no such" in txt.lower() or "cannot" in txt.lower() or not txt.strip():
+            self._son_loading = True
+            self.son_scale.set_sensitive(False)
+            self.son_mute.set_sensitive(False)
+            self.son_label.set_text("No se detecta tarjeta de sonido")
+            self.son_note.set_text("En el Acer Aspire One el sonido se controla con los botones del teclado "
+                                   "(Fn + flechas) y con este panel.")
+            self._son_loading = False
+            return
+        m = re.search(r"\[(\d+)%\]", txt)
+        vol = int(m.group(1)) if m else 0
+        muted = "[off]" in txt
+        self._son_loading = True
+        self.son_scale.set_sensitive(True)
+        self.son_mute.set_sensitive(True)
+        self.son_scale.set_value(vol)
+        self.son_label.set_text("Silenciado" if muted else "Volumen al %d %%" % vol)
+        self.son_mute.set_label("Activar sonido" if muted else "Silenciar")
+        self._son_loading = False
+
+    def apply_volume(self, scale):
+        if self._son_loading:
+            return
+        vol = int(scale.get_value())
+        self.amixer(["-q", "sset", "Master", "%d%%" % vol])
+        self.son_label.set_text("Volumen al %d %%" % vol)
+
+    def toggle_mute(self):
+        self.amixer(["-q", "sset", "Master", "toggle"])
+        GLib.timeout_add(300, lambda: (self.refresh_sonido(), False)[1])
+
+    # ================================================================ ENERGIA
+    def page_energia(self):
+        page = self.page_box()
+        page.pack_start(T.label("Energía", "tux-page-title"), False, False, 0)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.get_style_context().add_class("tux-card")
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.pack_start(T.icon_image("tux-energia", 28), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.ene_title = T.label("Batería", "tux-h1")
+        col.pack_start(self.ene_title, False, False, 0)
+        self.ene_sub = T.label("", "tux-muted")
+        col.pack_start(self.ene_sub, False, False, 0)
+        row.pack_start(col, True, True, 0)
+        card.pack_start(row, False, False, 0)
+        self.ene_bar = Gtk.ProgressBar()
+        card.pack_start(self.ene_bar, False, False, 0)
+        page.pack_start(card, False, False, 0)
+
+        pcard = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        pcard.get_style_context().add_class("tux-card")
+        pcard.pack_start(T.label("Perfil de energía (procesador)", "tux-h2"), False, False, 0)
+        self.perf_state = T.label("", "tux-muted", wrap=True, maxw=62)
+        pcard.pack_start(self.perf_state, False, False, 0)
+        prow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        prow.pack_start(T.button("Ahorro", icon="tux-ligero", onclick=lambda: self.set_perfil("ahorro")),
+                        True, True, 0)
+        prow.pack_start(T.button("Equilibrado", icon="tux-energia", onclick=lambda: self.set_perfil("equilibrado")),
+                        True, True, 0)
+        prow.pack_start(T.button("Rendimiento", icon="tux-actualizaciones", onclick=lambda: self.set_perfil("rendimiento")),
+                        True, True, 0)
+        pcard.pack_start(prow, False, False, 0)
+        page.pack_start(pcard, False, False, 0)
+
+        card2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card2.get_style_context().add_class("tux-card")
+        card2.pack_start(T.label("Equipo", "tux-h2"), False, False, 0)
+        card2.pack_start(T.label("Apaga o reinicia el equipo de forma segura.", "tux-muted",
+                                 wrap=True, maxw=60), False, False, 0)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.pack_start(T.button("Apagar", icon="tux-apagar", onclick=lambda: T.spawn(["sudo", "-n", "poweroff"])),
+                       True, True, 0)
+        row.pack_start(T.button("Reiniciar", icon="tux-ligero", onclick=lambda: T.spawn(["sudo", "-n", "reboot"])),
+                       True, True, 0)
+        row.pack_start(T.button("Cerrar sesión", icon="tux-usuario", onclick=self.cerrar_sesion), True, True, 0)
+        card2.pack_start(row, False, False, 0)
+        page.pack_start(card2, False, False, 0)
+        page.pack_start(T.label("Consejo: con 1 GB de RAM, usa el «Modo ligero» cuando trabajes con "
+                                "muchas pestañas abiertas.", "tux-tiny", wrap=True, maxw=80), False, False, 0)
+        self.refreshers["energia"] = self.refresh_energia
+        return page
+
+    def set_perfil(self, perfil):
+        res = T.run(["/usr/local/bin/tux-energia-perfil", perfil], 10)
+        out = (res.stdout or "").strip().splitlines()
+        out = out[-1].strip() if out else "error"
+        nombres = {"powersave": "Ahorro", "conservative": "Ahorro", "ondemand": "Equilibrado",
+                   "schedutil": "Equilibrado", "performance": "Rendimiento"}
+        if out in ("sin-cpufreq", "sin-perfil", "error"):
+            msg = {"sin-cpufreq": "Este equipo no permite cambiar la frecuencia de la CPU (en el Aspire One con "
+                                  "Atom N270 sí funciona; aquí es una máquina virtual).",
+                   "sin-perfil": "El procesador no ofrece el perfil elegido.",
+                   "error": "No se pudo cambiar el perfil (permisos o frecuencia fija)."}[out]
+            self.perf_state.set_text(msg)
+            T.notify("Energía", msg, "tux-energia")
+        else:
+            msg = "Perfil activo: %s (%s)." % (nombres.get(out, out), out)
+            self.perf_state.set_text(msg)
+            T.notify("Energía", msg, "tux-energia")
+
+    def cerrar_sesion(self):
+        T.write(os.path.join(T.CONF_DIR, "sin-autologin"), "1\n")
+        T.spawn(["pkill", "-x", "icewm"])
+
+    def refresh_energia(self):
+        bat = T.battery()
+        if bat:
+            pct, st = bat
+            estados = {"Charging": "Cargando", "Discharging": "Descargando",
+                       "Full": "Carga completa", "Unknown": "Estado desconocido",
+                       "Not charging": "Enchufado, sin cargar"}
+            self.ene_title.set_text("Batería al %d %%" % pct)
+            self.ene_sub.set_text(estados.get(st, st or "Estado desconocido"))
+            self.ene_bar.set_fraction(max(0.0, min(1.0, pct / 100.0)))
+            self.ene_bar.set_text("%d %%" % pct)
+            self.ene_bar.set_show_text(True)
+        else:
+            self.ene_title.set_text("Sin batería detectada")
+            self.ene_sub.set_text("Funciona con corriente (o es una máquina virtual).")
+            self.ene_bar.set_fraction(1.0)
+            self.ene_bar.set_text("Corriente")
+            self.ene_bar.set_show_text(True)
+        gov = (T.read("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor").strip() or
+               T.read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").strip())
+        nombres = {"powersave": "Ahorro", "conservative": "Ahorro", "ondemand": "Equilibrado",
+                   "schedutil": "Equilibrado", "performance": "Rendimiento"}
+        if gov:
+            self.perf_state.set_text("Perfil activo: %s (%s)." % (nombres.get(gov, gov), gov))
+        else:
+            self.perf_state.set_text("Sin control de frecuencia de CPU en este equipo (en el Aspire One con "
+                                     "Atom N270 sí funciona).")
+
+    # ================================================================ APARIENCIA
+    def page_apariencia(self):
+        page = self.page_box()
+        page.pack_start(T.label("Apariencia", "tux-page-title"), False, False, 0)
+        page.pack_start(T.label("Fondo de pantalla", "tux-section"), False, False, 0)
+        self.wp_buttons = []
+        cur = T.conf_get("wallpaper", WALLPAPERS[0][1])
+        for name, path in WALLPAPERS:
+            b = T.button(name, icon="tux-apariencia", onclick=lambda p=path: self.set_wallpaper(p))
+            if path == cur:
+                b.get_style_context().add_class("tux-card-on")
+            else:
+                b.get_style_context().add_class("tux-card")
+            b.set_halign(Gtk.Align.START)
+            page.pack_start(b, False, False, 0)
+            self.wp_buttons.append(b)
+
+        page.pack_start(T.label("Tema e iconos", "tux-h2"), False, False, 0)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        card.get_style_context().add_class("tux-card")
+        card.pack_start(T.label("Fondo según la hora", "tux-h2"), False, False, 0)
+        card.pack_start(T.label("Amanecer de 6 a 9 y de 18 a 21 · Día de 9 a 18 · Noche de 21 a 6. "
+                                "Si eliges un fondo de arriba, se desactiva.", "tux-muted", wrap=True, maxw=70),
+                        False, False, 0)
+        hrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        hrow.pack_start(T.icon_image("tux-apariencia", 22), False, False, 0)
+        hrow.pack_start(T.label("Cambiar el fondo solo con la hora", "tux-body"), True, True, 0)
+        self.hora_sw = Gtk.Switch()
+        self.hora_sw.set_valign(Gtk.Align.CENTER)
+        self.hora_sw.set_active(T.conf_get("fondo_hora", "1") != "0")
+        self.hora_sw.connect("state-set", self.on_fondo_hora)
+        hrow.pack_start(self.hora_sw, False, False, 0)
+        card.pack_start(hrow, False, False, 0)
+        page.pack_start(card, False, False, 6)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        card.get_style_context().add_class("tux-card")
+        card.pack_start(T.label("Tema e iconos", "tux-h2"), False, False, 0)
+        card.pack_start(T.label("Tema: Tux oscuro (verde azulado) · Iconos: TuxIcons", "tux-muted"), False, False, 0)
+        card.pack_start(T.label("Un color por categoría: verde azulado (sistema y red), ámbar (archivos), "
+                                "azul (documentos), violeta (música y vídeo), coral (apagar y avisos).",
+                                "tux-tiny", wrap=True, maxw=80), False, False, 0)
+        page.pack_start(card, False, False, 6)
+        page.pack_start(T.label("Cada categoría tiene su color: verde azulado (sistema y red), ámbar (archivos), "
+                                "azul (documentos y pantalla), violeta (música y vídeo), coral (apagar y avisos).",
+                                "tux-tiny", wrap=True, maxw=80), False, False, 0)
+        return page
+
+    def on_fondo_hora(self, _sw, state):
+        T.conf_set("fondo_hora", "1" if state else "0")
+        if state:
+            T.run("/usr/local/bin/tux-fondo-hora", 6)
+        return False
+
+    def set_wallpaper(self, path):
+        if not os.path.exists(path):
+            T.notify("Apariencia", "No se encuentra el fondo elegido", "tux-apariencia")
+            return
+        T.conf_set("wallpaper", path)
+        T.conf_set("fondo_hora", "0")
+        if hasattr(self, "hora_sw"):
+            self.hora_sw.set_active(False)
+        T.spawn(["feh", "--no-fehbg", "--bg-fill", path])
+        for b, (_, p) in zip(self.wp_buttons, WALLPAPERS):
+            ctx = b.get_style_context()
+            ctx.remove_class("tux-card")
+            ctx.remove_class("tux-card-on")
+            ctx.add_class("tux-card-on" if p == path else "tux-card")
+        T.notify("Apariencia", "Fondo de pantalla cambiado", "tux-apariencia")
+
+    # ================================================================ MODO LIGERO
+    def page_ligero(self):
+        page = self.page_box()
+        page.pack_start(T.label("Modo ligero", "tux-page-title"), False, False, 0)
+        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        card.get_style_context().add_class("tux-card")
+        card.pack_start(T.icon_image("tux-ligero", 26), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        col.pack_start(T.label("Ahorro de recursos", "tux-h2"), False, False, 0)
+        col.pack_start(T.label("Apaga los widgets (conky) y el dock (ya viene apagado de serie).", "tux-muted",
+                               wrap=True, maxw=54), False, False, 0)
+        card.pack_start(col, True, True, 0)
+        self.lig_sw = Gtk.Switch()
+        self.lig_sw.set_valign(Gtk.Align.CENTER)
+        self.lig_sw.connect("state-set", self.on_ligero)
+        card.pack_start(self.lig_sw, False, False, 0)
+        page.pack_start(card, False, False, 0)
+
+        self.lig_state = T.label("", "tux-teal")
+        page.pack_start(self.lig_state, False, False, 0)
+
+        mcard = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        mcard.get_style_context().add_class("tux-card")
+        mcard.pack_start(T.label("Memoria en uso", "tux-h2"), False, False, 0)
+        self.lig_ram = T.label("", "tux-h1")
+        mcard.pack_start(self.lig_ram, False, False, 0)
+        self.lig_bar = Gtk.ProgressBar()
+        mcard.pack_start(self.lig_bar, False, False, 0)
+        page.pack_start(mcard, False, False, 0)
+
+        tips = [
+            "Sin compositor, sin efectos y sin gestor de sesiones pesado.",
+            "Navegador NetSurf, gestor PCManFM y terminal LXTerminal: programas pequeños.",
+            "Dock superior apagado de serie (se enciende en Centro Tux si lo quieres).",
+            "Solo lo básico; la Tienda Tux instala más programas cuando los necesites.",
+            "Sin Bluetooth, impresoras, samba ni servicios que no uses.",
+            "Sonido por ALSA y red por ConnMan (sin NetworkManager).",
+        ]
+        for t in tips:
+            page.pack_start(T.label("•  " + t, "tux-muted", wrap=True, maxw=80), False, False, 0)
+
+        self._lig_loading = True
+        self.lig_sw.set_active(T.conf_get("ligero", "0") == "1")
+        self._lig_loading = False
+        self.update_ligero_labels()
+        self.update_ram()
+        self.refreshers["ligero"] = self.update_ram
+        GLib.timeout_add_seconds(3, self._lig_tick)
+        return page
+
+    def _lig_tick(self):
+        if self.stack.get_visible_child_name() == "ligero":
+            self.update_ram()
+        return True
+
+    def update_ligero_labels(self):
+        on = self.lig_sw.get_active()
+        self.lig_state.set_text("Modo ligero activado: menos RAM en uso." if on else
+                                "Modo normal: widgets activos.")
+
+    def update_ram(self):
+        total, used = T.mem_mb()
+        free = max(total - used, 0.0)
+        self.lig_ram.set_text("%.0f MB usados de %.0f MB" % (used, total))
+        self.lig_bar.set_fraction(used / total if total else 0)
+        self.lig_bar.set_text("%.0f MB libres" % free)
+        self.lig_bar.set_show_text(True)
+
+    def on_ligero(self, _sw, state):
+        if self._lig_loading:
+            return False
+        T.conf_set("ligero", "1" if state else "0")
+        T.conf_set("conky", "0" if state else "1")
+        T.run("/usr/local/bin/tux-aplicar-modo", 8)
+        self.update_ligero_labels()
+        GLib.timeout_add(700, lambda: (self.update_ram(), False)[1])
+        return False
+
+    # ================================================================ ACTUALIZACIONES
+    def page_actualizaciones(self):
+        page = self.page_box()
+        page.pack_start(T.label("Actualizaciones", "tux-page-title"), False, False, 0)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.get_style_context().add_class("tux-card")
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.pack_start(T.icon_image("tux-actualizaciones", 26), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.act_title = T.label("Actualizaciones del sistema", "tux-h2")
+        col.pack_start(self.act_title, False, False, 0)
+        self.act_state = T.label("Pulsa «Comprobar» para ver si hay paquetes nuevos.", "tux-muted",
+                                 wrap=True, maxw=54)
+        col.pack_start(self.act_state, False, False, 0)
+        row.pack_start(col, True, True, 0)
+        card.pack_start(row, False, False, 0)
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btns.pack_start(T.button("Comprobar", icon="tux-buscar", onclick=self.check_updates), False, False, 0)
+        btns.pack_start(T.button("Actualizar ahora", icon="tux-actualizaciones",
+                                 onclick=lambda: T.spawn("/usr/local/bin/tux-actualizar")), False, False, 0)
+        btns.pack_start(T.button("Abrir Tienda Tux", icon="tux-tienda",
+                                 onclick=lambda: T.spawn("/usr/local/bin/tux-tienda")), False, False, 0)
+        card.pack_start(btns, False, False, 0)
+        page.pack_start(card, False, False, 0)
+        page.pack_start(T.label("Las actualizaciones son manuales: Tux Linux no descarga nada sin preguntarte. "
+                                "Se abrirá una terminal para ver el progreso.", "tux-tiny",
+                                wrap=True, maxw=84), False, False, 0)
+        return page
+
+    def check_updates(self):
+        self.act_state.set_text("Comprobando…")
+        self.act_title.set_text("Actualizaciones del sistema")
+
+        def worker():
+            res = T.run(["apt", "list", "--upgradable"], 40)
+            txt = res.stdout or ""
+            if res.returncode != 0 or "Listing" in txt and "upgradable" not in txt.lower():
+                n = None
+            else:
+                n = len([l for l in txt.splitlines() if "/" in l and "upgradable" in l.lower()])
+            GLib.idle_add(self._updates_done, n)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _updates_done(self, n):
+        if n is None:
+            self.act_state.set_text("No hay datos de actualizaciones. Pulsa «Actualizar ahora» para "
+                                    "descargar las listas e instalar lo nuevo.")
+        elif n == 0:
+            self.act_state.set_text("El sistema está al día. No hay paquetes pendientes.")
+        else:
+            self.act_state.set_text("Hay %d paquetes que pueden actualizarse." % n)
+        return False
+
+    # ================================================================ ACERCA
+    def page_acerca(self):
+        page = self.page_box()
+        page.pack_start(T.label("Acerca de Tux", "tux-page-title"), False, False, 0)
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        head.pack_start(T.icon_image("tux", 84), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        col.set_valign(Gtk.Align.CENTER)
+        t = T.label("Tux Linux 1.0", "tux-big")
+        col.pack_start(t, False, False, 0)
+        col.pack_start(T.label("«Pingüino» · ligero, en español, para tu Acer Aspire One", "tux-muted",
+                               wrap=True, maxw=52), False, False, 0)
+        head.pack_start(col, True, True, 0)
+        page.pack_start(head, False, False, 4)
+
+        total, _ = T.mem_mb()
+        rows = [
+            ("Sistema", "Tux Linux 1.0 (i386, 32 bits)"),
+            ("Base", "antiX-26.1 386-core · Debian 13 trixie, sin systemd (runit)"),
+            ("Kernel", os.uname().release),
+            ("Procesador", T.cpu_model()),
+            ("Memoria", "%.0f MB" % total),
+            ("Escritorio", "IceWM + barra tint2 + dock oculto + Centro Tux"),
+            ("Navegador", "NetSurf (ligero)"),
+            ("Archivos", "PCManFM con TuxIcons"),
+            ("Tienda", "Tienda Tux (APT: instalar y quitar programas)"),
+            ("Red", "ConnMan + wpa_supplicant"),
+            ("Licencia", "GNU GPL v3 o posterior (programas propios de Tux)"),
+        ]
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        card.get_style_context().add_class("tux-card")
+        for k, v in rows:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            kl = T.label(k, "tux-h2")
+            kl.set_size_request(96, -1)
+            row.pack_start(kl, False, False, 0)
+            row.pack_start(T.label(v, "tux-muted", wrap=True, maxw=62), True, True, 0)
+            card.pack_start(row, False, False, 0)
+        page.pack_start(self.scrolled(card), True, True, 0)
+        page.pack_start(T.label("El software de terceros conserva su licencia; los avisos están en "
+                                "/usr/share/doc/*/copyright.", "tux-tiny", wrap=True, maxw=84), False, False, 0)
+        return page
+
+
+def main():
+    pagina = "red"
+    for arg in sys.argv[1:]:
+        if arg.startswith("--pagina="):
+            pagina = arg.split("=", 1)[1]
+    T.install_css(EXTRA_CSS)
+    win = Centro(pagina)
+    win.show_all()
+    if pagina != "red":
+        # Gtk.Stack vuelve a la primera pagina al mostrar la ventana; se fija
+        # la pagina pedida despues de show_all.
+        GLib.idle_add(lambda: (win.show_page(win.pagina_inicial), False)[1])
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

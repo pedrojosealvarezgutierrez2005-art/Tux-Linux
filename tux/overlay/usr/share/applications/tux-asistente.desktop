@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Asistente Tux
+Name[es]=Asistente Tux
+Comment=Asistente ligero: ordenes locales y, si quieres, IA (API o modelo local)
+Comment[es]=Asistente ligero: ordenes locales y, si quieres, IA (API o modelo local)
+Exec=/usr/local/bin/tux-asistente
+Icon=tux-asistente
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=true

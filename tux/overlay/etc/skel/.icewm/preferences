@@ -1,0 +1,64 @@
+# Tux Linux 1.0 - IceWM (gestor de ventanas)
+# Tema propio con colores verde azulado de Tux
+Theme="Tux/default.theme"
+Look="metal"
+
+# Fuentes
+TitleFontNameXft="Noto Sans:size=10,Sans:size=10"
+TitleFontName="Noto Sans:size=10 bold,Sans:size=10 bold"
+MenuFontNameXft="Noto Sans:size=10,Sans:size=10"
+NormalTaskBarFontNameXft="Noto Sans:size=10,Sans:size=10"
+ActiveTaskBarFontNameXft="Noto Sans:size=10:bold,Sans:size=10:bold"
+ToolTipFontNameXft="Noto Sans:size=9,Sans:size=9"
+DialogFontNameXft="Noto Sans:size=10,Sans:size=10"
+StatusFontNameXft="Noto Sans:size=10,Sans:size=10"
+LabelFontNameXft="Noto Sans:size=10,Sans:size=10"
+IceHelpTitleFontNameXft="Noto Sans:size=11:bold,Sans:size=11:bold"
+QuickSwitchFontNameXft="Noto Sans:size=10:bold,Sans:size=10:bold"
+
+# Sin barra de IceWM: usamos la barra vertical y el dock de tint2
+ShowTaskBar=0
+TaskBarShowTray=0
+ShowThemesMenu=0
+ShowHelp=1
+ShowRun=0
+ShowWindowList=1
+ShowLogout=1
+ShowSettings=1
+
+# Ventanas
+TitleBarHeight=24
+BorderSizeX=4
+BorderSizeY=4
+CornerSizeX=8
+CornerSizeY=8
+TitleBarCentered=1
+TitleBarDoubleClickCommand="Maximize"
+TitleBarRollupButton=3
+TitleBarMaximizeButton=1
+TitleBarMinimizeButton=2
+TitleBarCloseButton=4
+EdgeResizeSpeed=2
+OpaqueResize=1
+FocusMode=1
+AutoFocus=0
+ClickToFocus=1
+RaiseOnFocus=1
+SupportSemitransparency=0
+TaskBarAtTop=0
+
+# Escritorio (el fondo lo pone feh desde tux-session)
+DesktopBackgroundColor="#132b2f"
+DesktopBackgroundImage="/usr/share/tux/wallpapers/tux.png"
+DesktopBackgroundScaled=1
+
+# Menú raíz: ~/.icewm/menu (se instala desde /usr/share/tux/icewm-menu)
+AutoReloadMenus=1
+MenuMaximalWidth=320
+MenuMouseTracking=0
+MenuActivateDelay=60
+SubmenuMenuDelay=250
+WorkspaceNames="Escritorio"
+# Teclas de atajo en ~/.icewm/keys
+# La tecla Windows no se reserva para IceWM (Win95Keys=0): la usa tux-menu
+Win95Keys=0

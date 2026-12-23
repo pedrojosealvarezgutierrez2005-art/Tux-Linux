@@ -1,0 +1,49 @@
+# Tux Linux 1.0 - tema GTK 2 «TuxDark» (aplicaciones GTK 2)
+gtk-color-scheme = "bg_color:#132b2f\nfg_color:#eaf4f4\nbase_color:#0f2428\ntext_color:#eaf4f4\nselected_bg_color:#189694\nselected_fg_color:#ffffff\ntooltip_bg_color:#0c2225\ntooltip_fg_color:#eaf4f4\n"
+style "tux-default" {
+  bg[NORMAL]      = "#132b2f"
+  bg[ACTIVE]      = "#203e42"
+  bg[PRELIGHT]    = "#1a3a3f"
+  bg[SELECTED]    = "#189694"
+  bg[INSENSITIVE] = "#182f33"
+  fg[NORMAL]      = "#eaf4f4"
+  fg[ACTIVE]      = "#ffffff"
+  fg[PRELIGHT]    = "#ffffff"
+  fg[SELECTED]    = "#ffffff"
+  fg[INSENSITIVE] = "#5f7c80"
+  base[NORMAL]    = "#0f2428"
+  base[ACTIVE]    = "#0f2428"
+  base[SELECTED]  = "#189694"
+  base[INSENSITIVE] = "#182f33"
+  text[NORMAL]    = "#eaf4f4"
+  text[ACTIVE]    = "#ffffff"
+  text[SELECTED]  = "#ffffff"
+  text[INSENSITIVE] = "#5f7c80"
+  font_name       = "Noto Sans 10"
+  xthickness      = 2
+  ythickness      = 2
+}
+class "GtkWidget" style "tux-default"
+style "tux-button" {
+  xthickness = 6
+  ythickness = 4
+  bg[NORMAL]   = "#203e42"
+  bg[PRELIGHT] = "#189694"
+  bg[ACTIVE]   = "#0e6e6c"
+  fg[NORMAL]   = "#eaf4f4"
+  fg[PRELIGHT] = "#ffffff"
+}
+class "GtkButton" style "tux-button"
+style "tux-entry" {
+  base[NORMAL] = "#0f2428"
+  text[NORMAL] = "#eaf4f4"
+}
+class "GtkEntry" style "tux-entry"
+style "tux-menu" {
+  bg[NORMAL]   = "#163236"
+  fg[NORMAL]   = "#eaf4f4"
+  bg[PRELIGHT] = "#189694"
+  fg[PRELIGHT] = "#ffffff"
+}
+class "GtkMenu" style "tux-menu"
+class "GtkMenuItem" style "tux-menu"

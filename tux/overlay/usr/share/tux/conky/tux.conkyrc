@@ -1,0 +1,56 @@
+-- Tux Linux 1.0 - widgets del sistema (conky)
+-- Se puede apagar desde Centro Tux > Modo ligero.
+conky.config = {
+    alignment = 'top_right',
+    background = false,
+    border_width = 0,
+    cpu_avg_samples = 1,
+    default_color = 'EAF4F4',
+    default_outline_color = '132B2F',
+    default_shade_color = '132B2F',
+    double_buffer = true,
+    draw_borders = false,
+    draw_graph_borders = false,
+    draw_outline = false,
+    draw_shades = false,
+    use_xft = true,
+    font = 'Noto Sans:size=9',
+    gap_x = 14,
+    gap_y = 14,
+    minimum_height = 168,
+    minimum_width = 232,
+    maximum_width = 232,
+    net_avg_samples = 1,
+    no_buffers = true,
+    out_to_console = false,
+    out_to_stderr = false,
+    extra_newline = false,
+    own_window = true,
+    own_window_class = 'TuxConky',
+    own_window_type = 'override',
+    own_window_argb_visual = true,
+    own_window_argb_value = 225,
+    own_window_hints = 'undecorated,below,sticky,skip_taskbar,skip_pager',
+    own_window_transparent = true,
+    own_window_colour = '132B2F',
+    stippled_borders = 0,
+    update_interval = 3.0,
+    uppercase = false,
+    use_spacer = 'none',
+    show_graph_scale = false,
+    show_graph_realtime = false,
+    show_entropy = false,
+    format_human_readable = true,
+    text_buffer_size = 256,
+}
+
+conky.text = [[
+${color 26C2BA}${font Noto Sans:bold:size=12}Tux Linux 1.0${font}${color EAF4F4}${alignr}${color 98B6BA}386
+${color 2E5256}${hr 1}
+${color 98B6BA}CPU ${color EAF4F4}${cpu cpu0}%${alignr}${color 38AAF8}${cpubar cpu0 6,90}
+${color 98B6BA}RAM ${color EAF4F4}${mem}${alignr}${color 34D6D6}${membar 6,90}
+${color 98B6BA}SWAP ${color EAF4F4}${swapperc}%${alignr}${color 96CD3C}${swapbar 6,90}
+${color 98B6BA}DISCO ${color EAF4F4}${fs_used_perc /}%${alignr}${color FFA01E}${fs_bar 6,90 /}
+${color 2E5256}${hr 1}
+${if_existing /proc/net/route eth0}${color 98B6BA}Cable ${color EAF4F4}${alignr}${addr eth0}${endif}${if_existing /proc/net/route wlan0}${color 98B6BA}Wi-Fi ${color EAF4F4}${alignr}${wireless_essid wlan0} ${addr wlan0}${endif}${if_existing /proc/net/route eth1}${color 98B6BA}Cable ${color EAF4F4}${alignr}${addr eth1}${endif}
+]]

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Notificaciones
+Name[es]=Notificaciones
+Comment=Reloj, No molestar y avisos
+Comment[es]=Reloj, No molestar y avisos
+Exec=/usr/local/bin/tux-notificaciones
+Icon=tux-notificaciones
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+NoDisplay=true

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Terminal
+Name[es]=Terminal
+Comment=Terminal (LXTerminal)
+Comment[es]=Terminal (LXTerminal)
+Exec=/usr/local/bin/tux-terminal
+Icon=tux-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupNotify=true

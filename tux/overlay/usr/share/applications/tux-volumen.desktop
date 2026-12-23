@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Volumen
+Name[es]=Volumen
+Comment=Volumen general (ALSA)
+Comment[es]=Volumen general (ALSA)
+Exec=/usr/local/bin/tux-centro --pagina=sonido
+Icon=tux-volumen
+Terminal=false
+Categories=Settings;
+StartupNotify=true
+NoDisplay=true

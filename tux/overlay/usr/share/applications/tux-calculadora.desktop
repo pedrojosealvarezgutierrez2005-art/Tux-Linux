@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Calculadora
+Name[es]=Calculadora
+Comment=Calculadora científica y básica (galculator)
+Comment[es]=Calculadora científica y básica (galculator)
+Exec=galculator
+Icon=tux-calculadora
+Terminal=false
+Categories=Utility;Calculator;GTK;
+StartupNotify=true

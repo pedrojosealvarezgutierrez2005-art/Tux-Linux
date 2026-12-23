@@ -1,0 +1,41 @@
+#!/bin/sh
+# Tux Linux 1.0 - fondo de pantalla segun la hora (amanecer, dia, noche).
+# Uso: tux-fondo-hora          aplica el fondo de ahora mismo
+#      tux-fondo-hora --bucle  aplica y repite cada 10 minutos (un solo proceso)
+CONF="$HOME/.config/tux/tux.conf"
+DIR=/usr/share/tux/wallpapers
+
+g() {
+	sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -1
+}
+
+if [ "$1" = "--bucle" ]; then
+	PIDF="${XDG_RUNTIME_DIR:-/tmp}/tux-fondo-hora.pid"
+	[ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null && exit 0
+	echo $$ > "$PIDF"
+	while :; do
+		/usr/local/bin/tux-fondo-hora
+		sleep 600
+	done
+	exit 0
+fi
+
+if [ "$(g fondo_hora)" = "1" ]; then
+	H="$(date +%H)"
+	H="${H#0}"
+	[ -z "$H" ] && H=0
+	if [ "$H" -ge 9 ] && [ "$H" -lt 18 ]; then
+		WP="$DIR/tux.png"
+	elif [ "$H" -ge 6 ] && [ "$H" -lt 9 ] || [ "$H" -ge 18 ] && [ "$H" -lt 21 ]; then
+		WP="$DIR/tux-amanecer.png"
+	else
+		WP="$DIR/tux-noche.png"
+	fi
+else
+	WP="$(g wallpaper)"
+	[ -n "$WP" ] && [ -f "$WP" ] || WP="$DIR/tux.png"
+fi
+
+[ -f "$WP" ] || exit 1
+DISPLAY="${DISPLAY:-:0}" feh --no-fehbg --bg-fill "$WP" >/dev/null 2>&1
+exit 0

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Red
+Name[es]=Red
+Comment=Red Wi-Fi y cable (ConnMan)
+Comment[es]=Red Wi-Fi y cable (ConnMan)
+Exec=/usr/local/bin/tux-centro --pagina=red
+Icon=tux-red
+Terminal=false
+Categories=Settings;
+StartupNotify=true
+NoDisplay=true

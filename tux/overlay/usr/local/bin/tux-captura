@@ -1,0 +1,10 @@
+#!/bin/sh
+# Tux Linux 1.0 - captura de pantalla (Impr Pant)
+dir="$(xdg-user-dir PICTURES 2>/dev/null || true)"
+[ -n "$dir" ] && [ -d "$dir" ] || dir="$HOME/Imágenes"
+[ -d "$dir" ] || dir="$HOME"
+mkdir -p "$dir" 2>/dev/null
+f="$dir/Captura_$(date +%Y-%m-%d_%H-%M-%S).png"
+scrot -d 1 "$f" >/dev/null 2>&1 || exit 1
+notify-send -a "Tux Linux" -i tux-captura "Captura guardada" "$(basename "$f")"
+exit 0

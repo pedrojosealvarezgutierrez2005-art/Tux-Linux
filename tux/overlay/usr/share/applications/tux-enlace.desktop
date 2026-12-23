@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tux Enlace (teléfono)
+Name[es]=Tux Enlace (teléfono)
+Comment=Pasa archivos, música y controla el equipo desde el móvil por Wi-Fi
+Comment[es]=Pasa archivos, música y controla el equipo desde el móvil por Wi-Fi
+Exec=/usr/local/bin/tux-enlace
+Icon=tux-enlace
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=true

@@ -1,0 +1,15 @@
+# Tux Linux 1.0 - atajos de teclado de IceWM
+# (los modificadores van separados con +, como pide IceWM)
+# La tecla Windows abre el menu tipo Windows 10
+key "Super_L" /usr/local/bin/tux-menu
+key "Super_R" /usr/local/bin/tux-menu
+key "Ctrl+Escape" /usr/local/bin/tux-menu
+key "Ctrl+Alt+t" /usr/local/bin/tux-terminal
+key "Ctrl+Alt+a" /usr/local/bin/tux-archivos
+key "Ctrl+Alt+n" /usr/local/bin/tux-navegador
+key "Ctrl+Alt+c" /usr/local/bin/tux-centro
+key "Ctrl+Alt+j" /usr/local/bin/tux-asistente
+key "Ctrl+Alt+e" /usr/local/bin/tux-enfoque
+key "Ctrl+Alt+l" /usr/local/bin/tux-salir
+key "Print" /usr/local/bin/tux-captura
+key "Ctrl+Alt+Delete" /usr/local/bin/tux-salir

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Tux Linux 1.0 - resumen del estado del equipo
+. /etc/os-release
+
+echo "Tux Linux - Información del sistema"
+echo "==================================="
+echo "Sistema:  $PRETTY_NAME"
+echo "Base:     antiX-26.1 386-core (Debian 13 trixie, sin systemd)"
+echo "Kernel:   $(uname -srm)"
+echo "Usuario:  $(id -un)@$(hostname)"
+echo "CPU:      $(awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo)"
+echo "Memoria:  $(awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{printf "%d MB en uso de %d MB", (t-a)/1024, t/1024}' /proc/meminfo)"
+echo "Swap:     $(free -m | awk '/Swap:/{print $3 " MB en uso de " $2 " MB"}')"
+echo "Disco /:  $(df -h / | awk 'NR==2{print $4 " libres de " $2}')"
+echo "Red:      $(ip -o -4 addr show scope global 2>/dev/null | awk '{print $2": "$4}' | paste -sd' ' -)"
+BAT=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1)
+if [ -n "$BAT" ]; then BAT="$BAT %"; else BAT="No detectada (conectado a la corriente)"; fi
+echo "Batería:  $BAT"
+echo "Escritorio: IceWM + barra tint2 + TuxIcons (Centro Tux en /usr/local/bin/tux-centro)"
+echo
+if [ -t 0 ]; then
+	printf "Pulsa Enter para cerrar."
+	read _ || true
+fi

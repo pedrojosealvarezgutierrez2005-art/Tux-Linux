@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Tux Menú: menú de inicio tipo Windows 10 de Tux Linux 1.0.
+
+Columna izquierda: buscador y lista de aplicaciones reales instaladas.
+Columna derecha: mosaicos fijos (Navegador, Archivos, Tienda, Terminal,
+Centro Tux, Ajustes, Captura). Pie: usuario, ajustes y apagar.
+La tecla Windows (Super) abre este menú.
+"""
+import configparser
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+APPS_DIR = "/usr/share/applications"
+ORDER = ["Archivos", "Ajustes", "Asistente Tux", "Bienvenida", "Calculadora", "Captura de pantalla",
+         "Centro Tux", "Navegador", "Terminal", "Tienda Tux", "Tux Enlace (teléfono)"]
+
+TILES = [
+    # (clase, icono, titulo, subtitulo, comando, ancho)
+    ("tux-tile-nav", "tux-navegador", "Navegador", "Internet ligero", "/usr/local/bin/tux-navegador", True),
+    ("tux-tile-arch", "tux-archivos", "Archivos", None, "/usr/local/bin/tux-archivos", False),
+    ("tux-tile-tienda", "tux-tienda", "Tienda", None, "/usr/local/bin/tux-tienda", False),
+    ("tux-tile-term", "tux-terminal", "Terminal", None, "/usr/local/bin/tux-terminal", False),
+    ("tux-tile-asistente", "tux-asistente", "Asistente", None, "/usr/local/bin/tux-asistente", False),
+    ("tux-tile-centro", "tux-centro", "Centro Tux", None, "/usr/local/bin/tux-centro", False),
+    ("tux-tile-ajustes", "tux-ajustes", "Ajustes", None, "/usr/local/bin/tux-centro", False),
+    ("tux-tile-captura", "tux-captura", "Captura", None, "/usr/local/bin/tux-captura", False),
+    ("tux-tile-enlace", "tux-enlace", "Enlace", "Tu teléfono", "/usr/local/bin/tux-enlace", False),
+]
+
+EXTRA_CSS = b"""
+.tux-search { background-color: #203e42; border: 1px solid #2e5256; border-radius: 10px; padding: 6px 10px; }
+.tux-user { font-size: 12px; color: #eaf4f4; font-weight: bold; }
+.tux-menu-scroll { background-color: transparent; }
+"""
+
+
+def parse_desktop(path):
+    cp = configparser.RawConfigParser(strict=False)
+    try:
+        cp.read(path, encoding="utf-8")
+        if not cp.has_section("Desktop Entry"):
+            return None
+    except Exception:
+        return None
+    d = cp["Desktop Entry"]
+    if d.get("Type", "Application") != "Application":
+        return None
+    if d.get("NoDisplay", "").lower() == "true":
+        return None
+    if d.get("Hidden", "").lower() == "true":
+        return None
+    name = d.get("Name[es]") or d.get("Name") or os.path.basename(path)[:-8]
+    return {"name": name, "icon": d.get("Icon", "application-x-executable"),
+            "exec": d.get("Exec", ""),
+            "terminal": d.get("Terminal", "").lower() == "true", "file": path}
+
+
+def list_apps():
+    apps = []
+    try:
+        files = sorted(os.listdir(APPS_DIR))
+    except OSError:
+        files = []
+    for f in files:
+        if f.endswith(".desktop"):
+            a = parse_desktop(os.path.join(APPS_DIR, f))
+            if a:
+                apps.append(a)
+
+    def key(a):
+        n = a["name"]
+        return (ORDER.index(n) if n in ORDER else len(ORDER), n.lower())
+    apps.sort(key=key)
+    return apps
+
+
+def launch_app(app):
+    try:
+        info = Gio.DesktopAppInfo.new_from_filename(app["file"])
+        if info is not None:
+            info.launch([], None)
+            return
+    except Exception:
+        pass
+    cmd = app["exec"]
+    for tok in ("%U", "%u", "%F", "%f", "%i", "%c", "%k"):
+        cmd = cmd.replace(tok, "")
+    cmd = cmd.strip()
+    if app["terminal"]:
+        T.spawn(["/usr/local/bin/tux-terminal", "-e", cmd])
+    else:
+        T.spawn(cmd)
+
+
+class TuxMenu(Gtk.Window):
+    def __init__(self):
+        Gtk.Window.__init__(self, title="Tux Menú")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        # Ventana normal sin marco: IceWM le da el foco al abrirse (con
+        # POPUP_MENU no lo recibia y el menu se cerraba al instante).
+        self.set_accept_focus(True)
+        self.set_focus_on_map(True)
+        self.ready = False
+        self.had_focus = False
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", self.on_key)
+        self.connect("focus-out-event", self.on_focus_out)
+
+        sw, sh = T.screen_size()
+        w, h = 540, min(570, sh - 22)
+        self.set_default_size(w, h)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        root.get_style_context().add_class("tux-menu-root")
+        self.add(root)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        body.set_border_width(10)
+        root.pack_start(body, True, True, 0)
+
+        # ---------------- columna izquierda: buscador + aplicaciones
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        left.set_size_request(250, -1)
+        body.pack_start(left, False, False, 0)
+
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("Buscar")
+        self.search.get_style_context().add_class("tux-search")
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("activate", self.on_activate)
+        left.pack_start(self.search, False, False, 0)
+
+        swbox = Gtk.ScrolledWindow()
+        swbox.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        swbox.set_shadow_type(Gtk.ShadowType.NONE)
+        swbox.get_style_context().add_class("tux-menu-scroll")
+        left.pack_start(swbox, True, True, 0)
+
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.set_activate_on_single_click(True)
+        self.listbox.get_style_context().add_class("tux-menu-scroll")
+        self.listbox.connect("row-activated", self.on_row)
+        swbox.add(self.listbox)
+
+        self.apps = []
+        for app in list_apps():
+            self.apps.append(app)
+            row = Gtk.ListBoxRow()
+            row.app = app
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            box.get_style_context().add_class("tux-app-row")
+            box.pack_start(T.icon_image(app["icon"], 24), False, False, 0)
+            lb = Gtk.Label(label=app["name"])
+            lb.set_xalign(0.0)
+            lb.set_ellipsize(Pango.EllipsizeMode.END)
+            box.pack_start(lb, True, True, 0)
+            row.add(box)
+            self.listbox.add(row)
+        if self.apps:
+            GLib.idle_add(self._select_first)
+
+        # separador vertical
+        sep = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+        sep.set_margin_start(10)
+        sep.set_margin_end(10)
+        body.pack_start(sep, False, False, 0)
+
+        # ---------------- columna derecha: mosaicos
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.pack_start(right, True, True, 0)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        head.pack_start(T.label("Inicio", "tux-h1"), True, True, 0)
+        right.pack_start(head, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=False)
+        right.pack_start(grid, False, False, 0)
+
+        # fila 0: mosaico ancho Navegador
+        tile0 = self.make_tile(*TILES[0])
+        grid.attach(tile0, 0, 0, 2, 1)
+        # filas 1..3: dos mosaicos por fila
+        pos = 1
+        for i in range(1, len(TILES)):
+            tile = self.make_tile(*TILES[i])
+            grid.attach(tile, (i - 1) % 2, 1 + (i - 1) // 2, 1, 1)
+            pos += 1
+        # relleno para que la columna tenga la altura del menu
+        right.pack_start(Gtk.Box(), True, True, 0)
+
+        # pie: usuario, ajustes, apagar
+        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        foot.get_style_context().add_class("tux-footer")
+        foot.set_border_width(4)
+        avatar = Gtk.EventBox()
+        avatar.add(T.icon_image("tux-usuario", 22))
+        foot.pack_start(avatar, False, False, 2)
+        foot.pack_start(T.label("tux", "tux-user"), True, True, 0)
+        b_set = T.button("", icon="tux-ajustes", size=18,
+                         onclick=lambda: self.open_and_close("/usr/local/bin/tux-centro"))
+        b_pow = T.button("", icon="tux-salir", size=18,
+                         onclick=lambda: self.open_and_close("/usr/local/bin/tux-salir"))
+        foot.pack_start(b_set, False, False, 0)
+        foot.pack_start(b_pow, False, False, 0)
+        for b in (b_set, b_pow):
+            b.set_tooltip_text("Ajustes" if b is b_set else "Apagar, reiniciar o cerrar sesión")
+        root.pack_start(foot, False, False, 8)
+
+        self.move(56 + 8, max(8, sh - h - 10))
+        GLib.timeout_add(350, self._enable_ready)
+        GLib.timeout_add(120, self._focus_search)
+
+    # ------------------------------------------------------------- mosaicos
+    def make_tile(self, css, icon, title, sub, cmd, wide):
+        b = Gtk.Button()
+        b.get_style_context().add_class("tux-tile")
+        b.get_style_context().add_class(css)
+        b.set_size_request(112 if not wide else 232, 72 if not wide else 76)
+        b.set_tooltip_text(title)
+        if wide:
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            box.pack_start(T.icon_image(icon, 40), False, False, 4)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            col.set_valign(Gtk.Align.CENTER)
+            t = Gtk.Label(label=title)
+            t.set_xalign(0.0)
+            t.get_style_context().add_class("tux-h1")
+            col.pack_start(t, False, False, 0)
+            if sub:
+                s = T.label(sub, "tux-tiny")
+                col.pack_start(s, False, False, 0)
+            box.pack_start(col, True, True, 0)
+            b.add(box)
+        else:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            box.set_border_width(4)
+            box.pack_start(T.icon_image(icon, 30), False, False, 0)
+            t = Gtk.Label(label=title)
+            t.set_xalign(0.0)
+            t.set_ellipsize(Pango.EllipsizeMode.END)
+            t.get_style_context().add_class("tux-h2")
+            if css in ("tux-tile-arch",):
+                t.get_style_context().add_class("tux-tile-arch-t")
+            box.pack_start(t, False, False, 0)
+            b.add(box)
+        b.connect("clicked", lambda _w: self.open_and_close(cmd))
+        return b
+
+    def open_and_close(self, cmd):
+        T.spawn(cmd)
+        self.close()
+
+    # ------------------------------------------------------------- eventos
+    def _enable_ready(self):
+        self.ready = True
+        return False
+
+    def _focus_search(self):
+        self.present()
+        self.search.grab_focus()
+        GLib.timeout_add(200, self._mark_focus)
+        return False
+
+    def _mark_focus(self):
+        if self.is_active():
+            self.had_focus = True
+        return False
+
+    def _select_first(self):
+        row = self.listbox.get_row_at_index(0)
+        if row is not None:
+            self.listbox.select_row(row)
+        return False
+
+    def on_search(self, entry):
+        q = entry.get_text().strip().lower()
+        first = None
+        for row in self.listbox.get_children():
+            vis = (not q) or (q in row.app["name"].lower())
+            row.set_visible(vis)
+            if vis and first is None:
+                first = row
+        if first is not None:
+            self.listbox.select_row(first)
+
+    def on_activate(self, _entry):
+        row = self.listbox.get_selected_row()
+        if row is not None:
+            self.on_row(self.listbox, row)
+
+    def on_row(self, _listbox, row):
+        self.close()
+        launch_app(row.app)
+
+    def on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        return False
+
+    def on_focus_out(self, _w, _event):
+        if self.ready and self.had_focus:
+            GLib.timeout_add(150, self._maybe_close)
+        return False
+
+    def _maybe_close(self):
+        if self.had_focus and not self.is_active():
+            self.close()
+        return False
+
+
+def main():
+    T.install_css(EXTRA_CSS)
+    win = TuxMenu()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

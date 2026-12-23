@@ -1,0 +1,19 @@
+#!/bin/sh
+# Tux Linux 1.0 - Modo enfoque: oculta la barra, el dock y los widgets (conky)
+# para dejar solo la ventana en la que trabajas. Otra pulsacion lo deshace.
+# Atajo: Ctrl+Alt+E.
+MARCA="${XDG_RUNTIME_DIR:-/tmp}/tux-enfoque.on"
+
+if [ -f "$MARCA" ]; then
+	rm -f "$MARCA"
+	/usr/local/bin/tux-aplicar-modo >/dev/null 2>&1
+	notify-send -a "Tux Linux" -i tux-pantalla "Modo enfoque desactivado" "Vuelven la barra y los widgets." >/dev/null 2>&1
+	exit 0
+fi
+
+: > "$MARCA"
+pkill -x conky 2>/dev/null
+pkill -f "tint2 -c /usr/share/tux/tint2/tux-dock" 2>/dev/null
+pkill -f "tint2 -c /usr/share/tux/tint2/tux-bar" 2>/dev/null
+notify-send -a "Tux Linux" -i tux-pantalla "Modo enfoque" "Solo tu ventana. Pulsa Ctrl+Alt+E para salir." >/dev/null 2>&1
+exit 0

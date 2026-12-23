@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Pantalla
+Name[es]=Pantalla
+Comment=Resolución y brillo
+Comment[es]=Resolución y brillo
+Exec=/usr/local/bin/tux-centro --pagina=pantalla
+Icon=tux-pantalla
+Terminal=false
+Categories=Settings;
+StartupNotify=true
+NoDisplay=true

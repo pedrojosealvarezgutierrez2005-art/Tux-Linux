@@ -1,0 +1,45 @@
+#!/bin/sh
+# Tux Linux 1.0 - perfil de energia de la CPU (gobernador de frecuencia).
+# Uso: tux-energia-perfil ahorro|equilibrado|rendimiento
+#      tux-energia-perfil            muestra el gobernador actual
+# Salida: nombre del gobernador, o "sin-cpufreq" / "sin-perfil" / "error".
+DIR=""
+for d in /sys/devices/system/cpu/cpufreq/policy0 /sys/devices/system/cpu/cpu0/cpufreq; do
+	if [ -d "$d" ]; then DIR="$d"; break; fi
+done
+if [ -z "$DIR" ]; then
+	echo "sin-cpufreq"
+	exit 2
+fi
+
+if [ -z "$1" ]; then
+	cat "$DIR/scaling_governor" 2>/dev/null || echo "sin-perfil"
+	exit 0
+fi
+
+AVAIL="$(cat "$DIR/scaling_available_governors" 2>/dev/null)"
+pick() {
+	for g in "$@"; do
+		case " $AVAIL " in *" $g "*) echo "$g"; return 0 ;; esac
+	done
+	return 1
+}
+
+case "$1" in
+	ahorro)       G="$(pick powersave conservative)" ;;
+	rendimiento)  G="$(pick performance)" ;;
+	equilibrado)  G="$(pick ondemand schedutil conservative powersave)" ;;
+	*) echo "error"; exit 3 ;;
+esac
+if [ -z "$G" ]; then
+	echo "sin-perfil"
+	exit 3
+fi
+
+# Aplica a todas las politicas de la CPU (en un Atom N270 solo hay una)
+for d in /sys/devices/system/cpu/cpufreq/policy* /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+	[ -f "$d/scaling_governor" ] || continue
+	echo "$G" | sudo -n tee "$d/scaling_governor" >/dev/null 2>&1 || { echo "error"; exit 1; }
+done
+echo "$G"
+exit 0

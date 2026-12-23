@@ -1,0 +1,81 @@
+#!/bin/sh
+# Tux Linux 1.0 - arranca los componentes del escritorio Tux.
+# Lo llama ~/.xinitrc en segundo plano, antes de IceWM.
+CONF="$HOME/.config/tux/tux.conf"
+
+getconf() {
+	sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -1
+}
+
+[ -f "$CONF" ] || cp /usr/share/tux/tux.conf "$CONF" 2>/dev/null
+mkdir -p "$HOME/.config/tux"
+
+# Fondo de pantalla y cursor
+/usr/local/bin/tux-fondo-hora >/dev/null 2>&1
+xsetroot -cursor_name left_ptr >/dev/null 2>&1
+xset s off -dpms s noblank >/dev/null 2>&1
+
+# Fondo segun la hora (amanecer, dia, noche): se actualiza solo cada 10 min
+if [ "$(getconf fondo_hora)" != "0" ] && [ "$(getconf ligero)" != "1" ]; then
+	/usr/local/bin/tux-fondo-hora --bucle >/dev/null 2>&1 &
+fi
+
+# Espera breve a que IceWM cree el escritorio (_NET_SUPPORTING_WM_CHECK)
+i=0
+while [ $i -lt 20 ]; do
+	xprop -root _NET_SUPPORTING_WM_CHECK >/dev/null 2>&1 && break
+	i=$((i + 1))
+	sleep 0.2
+done
+
+# Notificaciones (dunst)
+if ! pgrep -x dunst >/dev/null 2>&1; then
+	dunst -config /usr/share/tux/dunst/dunstrc >/dev/null 2>&1 &
+fi
+
+# Barra vertical (siempre) y dock superior oculto (si esta activado)
+if ! pgrep -f "tint2 -c /usr/share/tux/tint2/tux-bar" >/dev/null 2>&1; then
+	tint2 -c /usr/share/tux/tint2/tux-bar.tint2rc >/dev/null 2>&1 &
+fi
+
+LIGERO="$(getconf ligero)"
+DOCK="$(getconf dock)"
+if [ "$LIGERO" != "1" ] && [ "$DOCK" != "0" ]; then
+	if ! pgrep -f "tint2 -c /usr/share/tux/tint2/tux-dock" >/dev/null 2>&1; then
+		tint2 -c /usr/share/tux/tint2/tux-dock.tint2rc >/dev/null 2>&1 &
+	fi
+fi
+
+# Widgets del sistema (conky), salvo en Modo ligero
+CONKY="$(getconf conky)"
+if [ "$LIGERO" != "1" ] && [ "$CONKY" != "0" ]; then
+	if ! pgrep -x conky >/dev/null 2>&1; then
+		conky -c /usr/share/tux/conky/tux.conkyrc -d >/dev/null 2>&1 &
+	fi
+fi
+
+# Saludo y sonido de inicio (si el equipo tiene altavoz)
+if [ "$(getconf saludo)" != "0" ] || [ "$(getconf sonido)" != "0" ]; then
+	(
+		sleep 2
+		H="$(date +%H)"
+		H="${H#0}"
+		if [ "$H" -ge 6 ] && [ "$H" -lt 12 ]; then S="Buenos dias"
+		elif [ "$H" -ge 12 ] && [ "$H" -lt 20 ]; then S="Buenas tardes"
+		else S="Buenas noches"; fi
+		if [ "$(getconf sonido)" != "0" ] && command -v aplay >/dev/null 2>&1; then
+			# timeout: si la tarjeta de sonido no responde, aplay no se queda en memoria
+			timeout 6 aplay -q /usr/share/tux/sonidos/tux-inicio.wav >/dev/null 2>&1 &
+		fi
+		if [ "$(getconf saludo)" != "0" ]; then
+			notify-send -a "Tux Linux" -i tux "Tux Linux 1.0" "$S, tux. Escribe Ctrl+Alt+J para hablar con el asistente." >/dev/null 2>&1
+		fi
+	) &
+fi
+
+# Bienvenida la primera vez
+if [ ! -e "$HOME/.config/tux/bienvenida-vista" ]; then
+	( sleep 3; /usr/local/bin/tux-bienvenida >/dev/null 2>&1 ) &
+fi
+
+exit 0

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tux Menú
+Name[es]=Tux Menú
+Comment=Menú de inicio estilo Windows 10
+Comment[es]=Menú de inicio estilo Windows 10
+Exec=/usr/local/bin/tux-menu
+Icon=tux-menu
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+NoDisplay=true

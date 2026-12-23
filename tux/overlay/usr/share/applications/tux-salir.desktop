@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Apagar
+Name[es]=Apagar
+Comment=Apagar, reiniciar o cerrar sesión
+Comment[es]=Apagar, reiniciar o cerrar sesión
+Exec=/usr/local/bin/tux-salir
+Icon=tux-salir
+Terminal=false
+Categories=System;
+StartupNotify=true
+NoDisplay=true

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Archivos
+Name[es]=Archivos
+Comment=Gestor de archivos (PCManFM con TuxIcons)
+Comment[es]=Gestor de archivos (PCManFM con TuxIcons)
+Exec=/usr/local/bin/tux-archivos %U
+Icon=tux-archivos
+Terminal=false
+Categories=System;FileTools;FileManager;
+StartupNotify=true

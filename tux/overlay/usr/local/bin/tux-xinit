@@ -1,0 +1,26 @@
+#!/bin/sh
+# Tux Linux 1.0: puente entre startx y ~/.xinitrc
+
+# Modo seguro de video (arranque con "xorg=safe"): Xorg debe ser root para
+# usar el driver vesa (necesita acceso a los puertos de E/S). En arranque
+# normal Xorg va sin privilegios y usa seatd para el teclado, el raton y la
+# consola.
+case " $(cat /proc/cmdline 2>/dev/null) " in
+	*" xorg=safe "*|*" failsafe "*)
+		XWRAP="allowed_users=anybody
+needs_root_rights=yes"
+		;;
+	*)
+		XWRAP="allowed_users=anybody
+needs_root_rights=no"
+		;;
+esac
+if [ "$(cat /etc/X11/Xwrapper.config 2>/dev/null)" != "$XWRAP" ]; then
+	printf '%s\n' "$XWRAP" | sudo -n tee /etc/X11/Xwrapper.config >/dev/null 2>&1 || true
+fi
+
+if [ ! -f "$HOME/.xinitrc" ] && [ -f /etc/skel/.xinitrc ]; then
+	cp /etc/skel/.xinitrc "$HOME/.xinitrc"
+fi
+[ -f "$HOME/.xinitrc" ] || exec icewm
+exec sh "$HOME/.xinitrc"

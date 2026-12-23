@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Notificaciones de Tux Linux 1.0: reloj, No molestar, avisos y Borrar todas."""
+import datetime
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+EXTRA_CSS = b"""
+.tux-notif-root { background-color: #132b2f; border: 1px solid #3b6b6e; border-radius: 16px; }
+.tux-ncard { background-color: #203e42; border-radius: 12px; padding: 8px 10px; }
+.tux-ncard-title { font-size: 12px; font-weight: bold; color: #eaf4f4; }
+.tux-ncard-body { font-size: 10px; color: #98b6ba; }
+.tux-dnd { background-color: #1c3a3e; border-radius: 12px; padding: 8px 10px; }
+.tux-hamb { background-color: transparent; border: none; padding: 6px; }
+"""
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def fecha_larga():
+    hoy = datetime.date.today()
+    return "%s, %d de %s" % (DIAS[hoy.weekday()], hoy.day, MESES[hoy.month - 1])
+
+
+def icono_para(app, summary, body):
+    txt = (app + " " + summary + " " + body).lower()
+    if "tux" in txt and "bater" not in txt:
+        return "tux"
+    if "bater" in txt:
+        return "tux-energia"
+    if "captura" in txt:
+        return "tux-captura"
+    if "actualiz" in txt:
+        return "tux-actualizaciones"
+    if "red" in txt or "wi-fi" in txt or "conectado" in txt:
+        return "tux-red"
+    if "sonido" in txt or "volumen" in txt:
+        return "tux-volumen"
+    return "tux-notificaciones"
+
+
+class Notificaciones(Gtk.Window):
+    def __init__(self):
+        Gtk.Window.__init__(self, title="Notificaciones")
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_keep_above(True)
+        self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
+        self.set_accept_focus(True)
+        self.set_focus_on_map(True)
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", self.on_key)
+
+        sw, sh = T.screen_size()
+        w = 372
+        h = min(620, sh - 20)
+        self.set_default_size(w, h)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        root.get_style_context().add_class("tux-notif-root")
+        root.set_border_width(14)
+        self.add(root)
+
+        # cabecera: menu (tres lineas) y cerrar
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        b_menu = T.button("", icon="tux-menu", size=18,
+                          onclick=lambda: T.spawn("/usr/local/bin/tux-menu"))
+        b_menu.set_tooltip_text("Abrir Tux Menú")
+        head.pack_start(b_menu, False, False, 0)
+        head.pack_start(Gtk.Box(), True, True, 0)
+        b_close = T.button("", icon="tux-ajustes", size=16,
+                           onclick=lambda: self.close())
+        b_close.get_style_context().add_class("tux-hamb")
+        b_close.set_tooltip_text("Cerrar (Esc)")
+        head.pack_start(b_close, False, False, 0)
+        root.pack_start(head, False, False, 0)
+
+        self.clock = Gtk.Label(label="--:--")
+        self.clock.set_halign(Gtk.Align.CENTER)
+        self.clock.get_style_context().add_class("tux-big-clock")
+        root.pack_start(self.clock, False, False, 6)
+
+        self.date = Gtk.Label(label=fecha_larga())
+        self.date.set_halign(Gtk.Align.CENTER)
+        self.date.get_style_context().add_class("tux-date")
+        root.pack_start(self.date, False, False, 0)
+
+        # No molestar
+        dnd = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        dnd.get_style_context().add_class("tux-dnd")
+        dnd.pack_start(T.icon_image("tux-notificaciones", 20), False, False, 0)
+        dnd.pack_start(T.label("No molestar", "tux-body"), True, True, 0)
+        self.dnd_state = T.label("Desactivado", "tux-muted")
+        dnd.pack_start(self.dnd_state, False, False, 0)
+        self.sw_dnd = Gtk.Switch()
+        self.sw_dnd.set_valign(Gtk.Align.CENTER)
+        try:
+            self.sw_dnd.set_active(T.out(["dunstctl", "is-paused"], 2) == "true")
+        except Exception:
+            pass
+        self.sw_dnd.connect("state-set", self.on_dnd)
+        dnd.pack_start(self.sw_dnd, False, False, 0)
+        self.update_dnd_label()
+        root.pack_start(dnd, False, False, 6)
+
+        # lista de notificaciones
+        swbox = Gtk.ScrolledWindow()
+        swbox.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        swbox.set_shadow_type(Gtk.ShadowType.NONE)
+        root.pack_start(swbox, True, True, 0)
+
+        self.listbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        swbox.add(self.listbox)
+
+        # pie: borrar todas
+        self.b_clear = T.button("Borrar todas", icon="tux-papelera", onclick=self.clear_all)
+        self.b_clear.get_style_context().add_class("tux-master")
+        root.pack_start(self.b_clear, False, False, 0)
+
+        self.move(sw - w - 10, 10)
+
+        self.tick()
+        self.refresh()
+        GLib.timeout_add_seconds(10, self.tick)
+        GLib.timeout_add_seconds(4, self._auto_refresh)
+
+    # ------------------------------------------------------------- reloj
+    def tick(self):
+        ahora = datetime.datetime.now()
+        self.clock.set_text(ahora.strftime("%H:%M"))
+        self.date.set_text(fecha_larga())
+        return True
+
+    # ------------------------------------------------------------- no molestar
+    def update_dnd_label(self):
+        if self.sw_dnd.get_active():
+            self.dnd_state.set_text("Activado")
+            self.dnd_state.get_style_context().add_class("tux-teal")
+        else:
+            self.dnd_state.set_text("Desactivado")
+            self.dnd_state.get_style_context().remove_class("tux-teal")
+
+    def on_dnd(self, _sw, state):
+        T.run(["dunstctl", "set-paused", "true" if state else "false"], 3)
+        GLib.idle_add(self.update_dnd_label)
+        return False
+
+    # ------------------------------------------------------------- historial
+    def history(self):
+        res = T.run(["dunstctl", "history"], 3)
+        txt = (res.stdout or "").strip()
+        if not txt.startswith("{"):
+            return []
+        try:
+            data = json.loads(txt)
+        except Exception:
+            return []
+        items = []
+        for entry in data.get("data", []) or []:
+            if not isinstance(entry, dict):
+                continue
+            d = entry.get("data", entry)
+            if not isinstance(d, dict):
+                continue
+            items.append(d)
+        return items
+
+    def refresh(self):
+        items = self.history()
+        T.clear(self.listbox)
+        if not items:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            box.get_style_context().add_class("tux-ncard")
+            box.pack_start(T.icon_image("tux", 36), False, False, 2)
+            box.pack_start(T.label("Todo tranquilo", "tux-ncard-title"), False, False, 0)
+            box.pack_start(T.label("No hay notificaciones. Los avisos nuevos aparecerán aquí.",
+                                   "tux-ncard-body", wrap=True, maxw=40), False, False, 0)
+            self.listbox.pack_start(box, False, False, 0)
+            self.listbox.show_all()
+            self.b_clear.set_sensitive(False)
+            return
+        self.b_clear.set_sensitive(True)
+        for d in items[:8]:
+            app = str(d.get("appname", "") or "Tux Linux")
+            summary = str(d.get("summary", "") or app)
+            body = str(d.get("body", "") or "")
+            card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            card.get_style_context().add_class("tux-ncard")
+            ic = icono_para(app, summary, body)
+            card.pack_start(T.icon_image(ic, 34), False, False, 0)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            tl = Gtk.Label(label=summary)
+            tl.set_xalign(0.0)
+            tl.set_line_wrap(True)
+            tl.set_max_width_chars(34)
+            tl.get_style_context().add_class("tux-ncard-title")
+            col.pack_start(tl, False, False, 0)
+            if body:
+                bl = Gtk.Label(label=body)
+                bl.set_xalign(0.0)
+                bl.set_line_wrap(True)
+                bl.set_max_width_chars(38)
+                bl.set_ellipsize(Pango.EllipsizeMode.END)
+                bl.set_lines(2)
+                bl.get_style_context().add_class("tux-ncard-body")
+                col.pack_start(bl, False, False, 0)
+            card.pack_start(col, True, True, 0)
+            self.listbox.pack_start(card, False, False, 0)
+        self.listbox.show_all()
+
+    def _auto_refresh(self):
+        self.refresh()
+        return True
+
+    def clear_all(self):
+        T.run(["dunstctl", "close-all"], 3)
+        T.run(["dunstctl", "history-clear"], 3)
+        self.refresh()
+
+    def on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        return False
+
+
+def main():
+    T.install_css(EXTRA_CSS)
+    win = Notificaciones()
+    win.show_all()
+    win.present()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

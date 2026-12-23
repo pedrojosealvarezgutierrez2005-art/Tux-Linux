@@ -1,0 +1,5 @@
+  Bienvenido a Tux Linux 1.0 (Pingüino)
+  =====================================
+  Base: antiX-26.1 386-core (Debian 13 trixie, sin systemd)
+  Escritorio: IceWM + TuxIcons + Centro Tux
+  Escribe «tux-info» para ver el estado del equipo.

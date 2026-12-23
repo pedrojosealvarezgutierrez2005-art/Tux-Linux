@@ -1,0 +1,57 @@
+# Tux Linux 1.0 - dock superior oculto (sale al pasar el raton)
+# 1: fondo del dock
+rounded = 14
+border_width = 1
+border_sides = TBLR
+background_color = #0e2427 246
+border_color = #2e5256 190
+
+# 2: globo de ayuda
+rounded = 8
+border_width = 1
+border_sides = TBLR
+background_color = #0c2225 250
+border_color = #26c2ba 200
+
+panel_items = L
+panel_size = 330 46
+panel_margin = 0 4
+panel_padding = 6 6 6
+panel_background_id = 1
+wm_menu = 0
+panel_dock = 1
+panel_position = top center horizontal
+panel_layer = top
+panel_monitor = 1
+panel_shrink = 0
+autohide = 1
+autohide_show_timeout = 0.1
+autohide_hide_timeout = 0.5
+autohide_height = 2
+strut_policy = none
+panel_window_name = TuxDock
+disable_transparency = 1
+mouse_effects = 1
+font_shadow = 0
+
+launcher_padding = 6 4 6
+launcher_background_id = 0
+launcher_icon_background_id = 0
+launcher_icon_size = 30
+launcher_icon_asb = 100 0 0
+launcher_icon_theme = TuxIcons
+launcher_icon_theme_override = 1
+startup_notifications = 0
+launcher_tooltip = 1
+launcher_item_app = /usr/share/applications/tux-archivos.desktop
+launcher_item_app = /usr/share/applications/tux-navegador.desktop
+launcher_item_app = /usr/share/applications/tux-terminal.desktop
+launcher_item_app = /usr/share/applications/tux-tienda.desktop
+launcher_item_app = /usr/share/applications/tux-captura.desktop
+launcher_item_app = /usr/share/applications/tux-centro.desktop
+
+tooltip_show_timeout = 0.4
+tooltip_hide_timeout = 0.1
+tooltip_padding = 6 6
+tooltip_background_id = 2
+tooltip_font_color = #eaf4f4 100

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Tux Linux: ConnMan (red) como servicio runit.
+exec 2>&1
+mkdir -p /run/connman
+# ConnMan escribe aqui su resolv.conf; /etc/resolv.conf apunta a el.
+if [ ! -L /etc/resolv.conf ]; then
+	rm -f /etc/resolv.conf
+	ln -s /run/connman/resolv.conf /etc/resolv.conf
+fi
+exec /usr/sbin/connmand -n

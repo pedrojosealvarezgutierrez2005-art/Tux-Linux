@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Energía
+Name[es]=Energía
+Comment=Batería y apagado
+Comment[es]=Batería y apagado
+Exec=/usr/local/bin/tux-centro --pagina=energia
+Icon=tux-energia
+Terminal=false
+Categories=Settings;
+StartupNotify=true
+NoDisplay=true

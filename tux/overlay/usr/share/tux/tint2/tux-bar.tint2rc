@@ -1,0 +1,157 @@
+# Tux Linux 1.0 - barra vertical (izquierda)
+# 1: fondo de la barra
+rounded = 0
+border_width = 1
+border_sides = TBLR
+background_color = #132b2f 246
+border_color = #2e5256 140
+
+# 2: boton de tarea normal
+rounded = 9
+border_width = 1
+border_sides = TBLR
+background_color = #1c3a40 240
+border_color = #2e5256 150
+background_color_hover = #204a50 240
+border_color_hover = #26c2ba 190
+background_color_pressed = #189694 240
+border_color_pressed = #26c2ba 200
+
+# 3: boton de tarea activo
+rounded = 9
+border_width = 1
+border_sides = TBLR
+background_color = #189694 245
+border_color = #26c2ba 230
+background_color_hover = #26c2ba 245
+border_color_hover = #7fe0d8 230
+background_color_pressed = #0e6e6c 245
+border_color_pressed = #26c2ba 230
+
+# 4: boton de tarea urgente
+rounded = 9
+border_width = 1
+border_sides = TBLR
+background_color = #e06850 245
+border_color = #f29a86 230
+background_color_hover = #ec7a64 245
+border_color_hover = #f6b4a4 230
+background_color_pressed = #b04a38 245
+border_color_pressed = #f29a86 230
+
+# 5: globo de ayuda
+rounded = 8
+border_width = 1
+border_sides = TBLR
+background_color = #0c2225 250
+border_color = #26c2ba 200
+
+# 6: fondo del dock superior
+rounded = 14
+border_width = 1
+border_sides = TBLR
+background_color = #0e2427 246
+border_color = #2e5256 190
+
+panel_items = LT:BC
+panel_size = 100% 64
+panel_margin = 0 0
+panel_padding = 6 10 4
+panel_background_id = 1
+wm_menu = 1
+panel_dock = 0
+panel_position = top left vertical
+panel_layer = top
+panel_monitor = 1
+panel_shrink = 0
+autohide = 0
+autohide_show_timeout = 0
+autohide_hide_timeout = 0.5
+autohide_height = 2
+strut_policy = follow_size
+panel_window_name = TuxBar
+disable_transparency = 1
+mouse_effects = 1
+font_shadow = 0
+mouse_hover_icon_asb = 100 0 8
+mouse_pressed_icon_asb = 100 0 0
+
+taskbar_mode = single_desktop
+taskbar_hide_if_empty = 1
+taskbar_padding = 2 4 2
+taskbar_background_id = 0
+taskbar_active_background_id = 0
+taskbar_name = 0
+taskbar_name_padding = 2 2
+taskbar_distribute_size = 0
+taskbar_sort_order = none
+task_align = center
+task_text = 0
+task_icon = 1
+task_centered = 1
+urgent_nb_of_blink = 100000
+task_maximum_size = 40 40
+task_padding = 4 4 4
+task_tooltip = 1
+task_thumbnail = 0
+task_font_color = #eaf4f4 100
+task_background_id = 2
+task_active_background_id = 3
+task_urgent_background_id = 4
+task_iconified_background_id = 2
+mouse_left = toggle_iconify
+mouse_middle = none
+mouse_right = close
+mouse_scroll_up = toggle
+mouse_scroll_down = iconify
+
+systray_padding = 0 0 0
+
+launcher_padding = 4 6 4
+launcher_background_id = 0
+launcher_icon_background_id = 0
+launcher_icon_size = 30
+launcher_icon_asb = 100 0 0
+launcher_icon_theme = TuxIcons
+launcher_icon_theme_override = 1
+startup_notifications = 0
+launcher_tooltip = 1
+launcher_item_app = /usr/share/applications/tux-menu.desktop
+launcher_item_app = /usr/share/applications/tux-archivos.desktop
+launcher_item_app = /usr/share/applications/tux-navegador.desktop
+launcher_item_app = /usr/share/applications/tux-tienda.desktop
+launcher_item_app = /usr/share/applications/tux-terminal.desktop
+launcher_item_app = /usr/share/applications/tux-centro.desktop
+launcher_item_app = /usr/share/applications/tux-notificaciones.desktop
+launcher_item_app = /usr/share/applications/tux-red.desktop
+launcher_item_app = /usr/share/applications/tux-volumen.desktop
+launcher_item_app = /usr/share/applications/tux-salir.desktop
+
+time1_format = %H:%M
+time2_format = 
+time1_font = Noto Sans Bold 9
+clock_font_color = #eaf4f4 100
+clock_padding = 2 2
+clock_background_id = 0
+clock_tooltip = Reloj y notificaciones
+clock_lclick_command = /usr/local/bin/tux-notificaciones
+clock_rclick_command = 
+
+battery_tooltip = 1
+battery_low_status = 15
+battery_low_cmd = notify-send "Bateria baja" "Conecta el cargador para seguir sin cortes."
+battery_full_cmd = 
+battery_font_color = #eaf4f4 100
+bat1_format = 
+bat2_format = 
+battery_padding = 2 4
+battery_background_id = 0
+battery_hide = 101
+battery_lclick_command = /usr/local/bin/tux-centro --pagina=energia
+battery_rclick_command = 
+
+tooltip_show_timeout = 0.4
+tooltip_hide_timeout = 0.1
+tooltip_padding = 6 6
+tooltip_background_id = 5
+tooltip_font_color = #eaf4f4 100

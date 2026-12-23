@@ -1,0 +1,765 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Tux Enlace: conecta el teléfono con Tux Linux por Wi-Fi o punto de acceso.
+
+Inspirado en la idea de «Vínculo con el teléfono» de Windows 11, pero sin
+instalar nada en el móvil y sin nube: el equipo abre una página web ligera
+(Python estándar + GTK 3, muy poca RAM) a la que se entra desde el navegador
+del teléfono con un código de 4 cifras.
+
+Desde el móvil se puede:
+  * Archivos: subir documentos al PC y descargarlos del PC (carpeta ~/Enlace).
+  * Música: reproducir la música del PC en el móvil; si el móvil está
+    emparejado con un altavoz o auriculares Bluetooth, el sonido sale por
+    su Bluetooth (el portátil no necesita Bluetooth).
+  * Portapapeles: leer y enviar texto al portapapeles del PC.
+  * Control: volumen, silencio, captura, abrir Tienda/Archivos/Asistente,
+    Modo enfoque.
+
+Funciona en la misma Wi-Fi (router) o con el punto de acceso del móvil
+(conecta antes el PC a la Wi-Fi del móvil en Centro Tux → Red).
+
+Uso: tux-enlace            abre la ventana y arranca el servidor
+     tux-enlace --codigo   imprime código, puerto y direcciones (pruebas)
+"""
+import glob
+import json
+import mimetypes
+import os
+import random
+import re
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+PORT_BASE = 8765
+CODEFILE = os.path.join(T.CONF_DIR, "enlace.codigo")
+DIR_ENLACE = os.path.join(T.HOME, "Enlace")
+EXTS_MUSICA = (".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".aac")
+MAX_SUBIDA = 128 * 1024 * 1024   # por archivo (maximo 128 MB)
+MAX_CUERPO = 256 * 1024          # portapapeles y acciones: maximo 256 KB
+BLOQUE = 65536                   # se copia en trozos: la subida no se carga en RAM
+FALLOS = {"n": 0, "hasta": 0.0}  # intentos con codigo incorrecto (limite de fuerza bruta)
+FALLOS_LOCK = threading.Lock()
+
+ESTADO = {"code": "0000", "port": PORT_BASE, "log": [], "peticiones": 0, "srv": None}
+GTK_READY = {"clip": None}
+
+ACCIONES = {
+    "vol_up": (["amixer", "-q", "sset", "Master", "5%+"], "Volumen arriba"),
+    "vol_down": (["amixer", "-q", "sset", "Master", "5%-"], "Volumen abajo"),
+    "mute": (["amixer", "-q", "sset", "Master", "toggle"], "Silencio"),
+    "captura": (["/usr/local/bin/tux-captura"], "Captura de pantalla hecha"),
+    "tienda": (["/usr/local/bin/tux-tienda"], "Tienda Tux abierta"),
+    "archivos": (["/usr/local/bin/tux-archivos"], "Archivos abiertos"),
+    "asistente": (["/usr/local/bin/tux-asistente"], "Asistente Tux abierto"),
+    "centro": (["/usr/local/bin/tux-centro"], "Centro Tux abierto"),
+    "enfoque": (["/usr/local/bin/tux-enfoque"], "Modo enfoque cambiado"),
+}
+
+
+# ------------------------------------------------------------------ utilidades
+def cargar_codigo():
+    try:
+        c = T.read(CODEFILE).strip()
+        if re.match(r"^\d{4}$", c):
+            return c
+    except Exception:
+        pass
+    return None
+
+
+def nuevo_codigo():
+    c = "%04d" % random.SystemRandom().randint(0, 9999)
+    try:
+        os.makedirs(T.CONF_DIR, exist_ok=True)
+        T.write(CODEFILE, c + "\n")
+        os.chmod(CODEFILE, 0o600)
+    except OSError:
+        pass
+    return c
+
+
+def limpio(nombre):
+    """Nombre de archivo seguro (sin rutas ni caracteres raros)."""
+    n = urllib.parse.unquote(nombre or "").replace("\\", "/").split("/")[-1]
+    n = n.replace("\x00", "").strip().lstrip(".")
+    if not n or n in (".", ".."):
+        return ""
+    return n[:180]
+
+
+def listar_archivos():
+    res = []
+    try:
+        for n in sorted(os.listdir(DIR_ENLACE)):
+            p = os.path.join(DIR_ENLACE, n)
+            if os.path.isfile(p) and not os.path.islink(p) and not n.startswith("."):
+                res.append({"nombre": n, "tam": os.path.getsize(p),
+                            "fecha": time.strftime("%d/%m %H:%M", time.localtime(os.path.getmtime(p)))})
+    except OSError:
+        pass
+    return res
+
+
+def carpeta_musica():
+    for d in (os.path.join(T.HOME, "Música"), os.path.join(T.HOME, "Musica"), os.path.join(T.HOME, "Music")):
+        if os.path.isdir(d):
+            return d
+    return None
+
+
+def listar_musica():
+    d = carpeta_musica()
+    res = []
+    if not d:
+        return res
+    for p in sorted(glob.glob(os.path.join(d, "*"))):
+        if os.path.isfile(p) and not os.path.islink(p) and p.lower().endswith(EXTS_MUSICA):
+            res.append({"nombre": os.path.basename(p), "tam": os.path.getsize(p)})
+    return res
+
+
+def portapapeles_get():
+    cb = GTK_READY.get("clip")
+    if cb is None:
+        return ""
+    res = {}
+    ev = threading.Event()
+
+    def _do():
+        try:
+            res["t"] = cb.wait_for_text() or ""
+        except Exception:
+            res["t"] = ""
+        ev.set()
+        return False
+    from gi.repository import GLib
+    GLib.idle_add(_do)
+    ev.wait(2.5)
+    return res.get("t", "")
+
+
+def portapapeles_set(texto):
+    cb = GTK_READY.get("clip")
+    if cb is None:
+        return False
+    if not isinstance(texto, str):
+        texto = "" if texto is None else str(texto)
+    texto = texto[:100000]
+    ok = {}
+    ev = threading.Event()
+
+    def _do():
+        try:
+            cb.set_text(texto, -1)
+            cb.store()
+            ok["v"] = True
+        except Exception:
+            ok["v"] = False
+        ev.set()
+        return False
+    from gi.repository import GLib
+    GLib.idle_add(_do)
+    ev.wait(2.5)
+    return ok.get("v", False)
+
+
+def registrar(texto):
+    ESTADO["log"].append("%s  %s" % (time.strftime("%H:%M"), texto))
+    ESTADO["log"] = ESTADO["log"][-12:]
+
+
+# ------------------------------------------------------------------ página web
+def pagina(prefijo):
+    html = r"""<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tux Enlace</title>
+<style>
+:root{--bg:#0e2327;--card:#17363b;--ink:#eaf4f4;--mut:#9bb8bc;--teal:#26c2ba;--tealD:#189694}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:#132b2f;padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #2e5256}
+header b{font-size:17px}header span{color:var(--mut);font-size:12px}
+main{padding:12px;max-width:720px;margin:auto}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{flex:1 1 30%;background:var(--card);color:var(--ink);border:1px solid #2e5256;border-radius:10px;padding:9px 6px;font-size:13px}
+.tabs button.on{background:var(--tealD);border-color:var(--teal);font-weight:700}
+.card{background:var(--card);border:1px solid #2e5256;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.card h3{margin:0 0 8px;font-size:14px;color:var(--teal)}
+.f{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #23464b}
+.f:first-of-type{border-top:0}
+.f .n{flex:1;word-break:break-all}.f .s{color:var(--mut);font-size:11px;white-space:nowrap}
+button.b,a.b{background:var(--tealD);color:#fff;border:1px solid var(--teal);border-radius:9px;padding:7px 12px;font-size:13px;text-decoration:none;display:inline-block}
+button.b.sec,a.b.sec{background:#203e42;border-color:#2e5256;color:var(--ink)}
+button.b.red{background:#8a3a2c;border-color:#e06850}
+button.b:active{opacity:.75}
+input[type=file]{width:100%;margin:6px 0}
+textarea{width:100%;min-height:90px;background:#0b1c1f;color:var(--ink);border:1px solid #2e5256;border-radius:9px;padding:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid button{padding:12px 6px}
+ol{margin:6px 0 0 18px;padding:0;color:var(--mut);font-size:12px}
+#msg{color:var(--teal);font-size:12px;min-height:16px}
+audio{width:100%;margin-top:6px}
+.hide{display:none}
+</style></head><body>
+<header><b>Tux Enlace</b><span>tu teléfono con Tux Linux</span></header>
+<main>
+<div class="tabs">
+<button data-t="arch" class="on">Archivos</button>
+<button data-t="mus">Música</button>
+<button data-t="clip">Portapapeles</button>
+<button data-t="ctrl">Control</button>
+</div>
+<div id="msg"></div>
+
+<section id="arch">
+<div class="card"><h3>Subir al PC</h3>
+<input type="file" id="file" multiple>
+<button class="b" id="subir">Subir</button>
+<span class="s" id="subinfo"></span></div>
+<div class="card"><h3>Archivos en el PC (carpeta Enlace)</h3><div id="lista"><span class="s">Cargando…</span></div></div>
+<ol><li>Sube o baja documentos en la misma Wi-Fi o con el punto de acceso del móvil.</li>
+<li>El PC los guarda en su carpeta «Enlace».</li></ol>
+</section>
+
+<section id="mus" class="hide">
+<div class="card"><h3>Música del PC</h3><div id="mlista"><span class="s">Cargando…</span></div></div>
+<ol><li>Toca una canción para oírla en el móvil.</li>
+<li>Si el móvil está conectado a un altavoz o auriculares Bluetooth, el sonido sale por su Bluetooth.</li>
+<li>El audio llega por Wi-Fi, sin Bluetooth en el portátil.</li></ol>
+</section>
+
+<section id="clip" class="hide">
+<div class="card"><h3>Portapapeles del PC</h3>
+<textarea id="cliptxt" placeholder="Texto del PC…"></textarea>
+<div class="grid" style="margin-top:8px">
+<button class="b sec" id="clipget">Leer el del PC</button>
+<button class="b" id="clipset">Enviar al PC</button></div></div>
+</section>
+
+<section id="ctrl" class="hide">
+<div class="card"><h3>Controlar el PC</h3>
+<div class="grid">
+<button class="b" data-a="vol_up">Volumen +</button>
+<button class="b" data-a="vol_down">Volumen −</button>
+<button class="b sec" data-a="mute">Silencio</button>
+<button class="b sec" data-a="captura">Captura</button>
+<button class="b sec" data-a="tienda">Tienda Tux</button>
+<button class="b sec" data-a="archivos">Archivos</button>
+<button class="b sec" data-a="asistente">Asistente</button>
+<button class="b sec" data-a="centro">Centro Tux</button>
+<button class="b sec" data-a="enfoque" style="grid-column:1/3">Modo enfoque</button>
+</div></div>
+</section>
+</main>
+<script>
+var P="__P__";
+function msg(t){document.getElementById("msg").textContent=t||""}
+function tam(n){return n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB"}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll(".tabs button").forEach(function(x){x.classList.remove("on")});
+ document.querySelectorAll("section").forEach(function(x){x.classList.add("hide")});
+ b.classList.add("on");document.getElementById(b.dataset.t).classList.remove("hide");msg("")}});
+function cargar(){
+ fetch(P+"/api/estado").then(function(r){return r.json()}).then(function(j){
+  var l=document.getElementById("lista");l.innerHTML="";
+  if(!j.archivos.length){l.appendChild(el("span","s","No hay archivos todavía. Sube uno."))}
+  j.archivos.forEach(function(f){
+   var d=el("div","f");d.appendChild(el("div","n",f.nombre));
+   d.appendChild(el("span","s",tam(f.tam)+" · "+f.fecha));
+   var a=el("a","b","Bajar");a.href=P+"/descargar/"+encodeURIComponent(f.nombre);d.appendChild(a);
+   var x=el("button","b red","X");x.onclick=function(){if(confirm("¿Borrar "+f.nombre+" del PC?")){
+    fetch(P+"/borrar?nombre="+encodeURIComponent(f.nombre),{method:"POST"}).then(cargar)}};d.appendChild(x);
+   l.appendChild(d)});
+  var m=document.getElementById("mlista");m.innerHTML="";
+  if(!j.musica.length){m.appendChild(el("span","s","No hay música en la carpeta Música del PC."))}
+  j.musica.forEach(function(f){
+   var d=el("div");d.style.padding="6px 0";d.style.borderTop="1px solid #23464b";
+   d.appendChild(el("div","n",f.nombre+"  ("+tam(f.tam)+")"));
+   var a=document.createElement("audio");a.controls=true;a.preload="none";
+   a.src=P+"/musica/"+encodeURIComponent(f.nombre);d.appendChild(a);m.appendChild(d)});
+ }).catch(function(){msg("Sin conexión con el PC. ¿Estáis en la misma Wi-Fi?")})}
+document.getElementById("subir").onclick=function(){
+ var fs=document.getElementById("file").files;if(!fs.length){msg("Elige un archivo");return}
+ var i=0;function sig(){
+  if(i>=fs.length){msg("Subido.");cargar();return}
+  var f=fs[i++];document.getElementById("subinfo").textContent="Subiendo "+f.name+" ("+tam(f.size)+")…";
+  fetch(P+"/subir?nombre="+encodeURIComponent(f.name),{method:"POST",body:f}).then(function(r){return r.json()})
+   .then(function(j){if(!j.ok)msg("Error: "+j.error);sig()}).catch(function(){msg("Error al subir");sig()})}
+ sig()};
+document.getElementById("clipget").onclick=function(){fetch(P+"/portapapeles").then(function(r){return r.json()})
+ .then(function(j){document.getElementById("cliptxt").value=j.texto||"";msg("Texto del PC cargado.")})};
+document.getElementById("clipset").onclick=function(){fetch(P+"/portapapeles",{method:"POST",
+ headers:{"Content-Type":"application/json"},body:JSON.stringify({texto:document.getElementById("cliptxt").value})})
+ .then(function(r){return r.json()}).then(function(j){msg(j.ok?"Texto enviado al portapapeles del PC.":"No se pudo enviar.")})};
+document.querySelectorAll("button[data-a]").forEach(function(b){b.onclick=function(){
+ fetch(P+"/accion",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:b.dataset.a})})
+ .then(function(r){return r.json()}).then(function(j){msg(j.msg||"Hecho")})}});
+cargar();
+</script></body></html>"""
+    return html.replace("__P__", prefijo).encode("utf-8")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "TuxEnlace/1.0"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    # -------------------------------------------------------------- salidas
+    def _send(self, code, data, ctype="text/plain; charset=utf-8", extra=None, cerrar=False):
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        if cerrar:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except Exception:
+            pass
+
+    def _json(self, obj, code=200, cerrar=False):
+        self._send(code, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8", cerrar=cerrar)
+
+    def _largo(self):
+        """Tamano declarado del cuerpo (Content-Length)."""
+        try:
+            return max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            return 0
+
+    def _gate(self, u):
+        """Devuelve (prefijo, estado): estado 0 = codigo correcto, 403 = falta el
+        codigo, 429 = bloqueo temporal tras 20 fallos seguidos (el codigo tiene
+        4 cifras: sin limite se podria probar a fuerza bruta)."""
+        pref = "/" + ESTADO["code"]
+        if u.path == pref or u.path.startswith(pref + "/"):
+            return pref, 0
+        ahora = time.time()
+        with FALLOS_LOCK:
+            if ahora < FALLOS["hasta"]:
+                return pref, 429
+            FALLOS["n"] += 1
+            if FALLOS["n"] >= 20:
+                FALLOS["n"] = 0
+                FALLOS["hasta"] = ahora + 60
+                return pref, 429
+        time.sleep(0.2)
+        return pref, 403
+
+    def _texto_codigo(self, est):
+        if est == 429:
+            return ("<h3>Tux Enlace</h3><p>Demasiados intentos con el codigo incorrecto. "
+                    "Espera un minuto y vuelve a probar con el codigo que muestra el PC.</p>")
+        return ("<h3>Tux Enlace</h3><p>Abre la direccion completa con el codigo que "
+                "muestra el PC (por ejemplo http://IP:%d/1234/).</p>" % ESTADO["port"])
+
+    def _enviar_archivo(self, path, nombre, extra=None):
+        """Envia un archivo en trozos (no lo carga entero en memoria)."""
+        size = os.path.getsize(path)
+        self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(nombre)[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                rest = size
+                while rest > 0:
+                    blk = f.read(min(BLOQUE, rest))
+                    if not blk:
+                        break
+                    self.wfile.write(blk)
+                    rest -= len(blk)
+        except Exception:
+            pass
+
+    # -------------------------------------------------------------- rutas
+    def do_GET(self):
+        ESTADO["peticiones"] += 1
+        u = urllib.parse.urlsplit(self.path)
+        pref, est = self._gate(u)
+        if est:
+            return self._send(est, self._texto_codigo(est), "text/html; charset=utf-8")
+        resto = u.path[len(pref):] or "/"
+        if resto == "/":
+            return self._send(200, pagina(pref), "text/html; charset=utf-8")
+        if resto == "/api/estado":
+            return self._json({"archivos": listar_archivos(), "musica": listar_musica(),
+                               "log": ESTADO["log"][-6:], "peticiones": ESTADO["peticiones"]})
+        if resto == "/portapapeles":
+            return self._json({"texto": portapapeles_get()})
+        if resto.startswith("/descargar/"):
+            n = limpio(resto[len("/descargar/"):])
+            p = os.path.join(DIR_ENLACE, n) if n else ""
+            if not p or os.path.islink(p) or not os.path.isfile(p):
+                return self._json({"ok": False, "error": "no existe"}, 404)
+            return self._enviar_archivo(p, n, {"Content-Disposition": "attachment; filename*=UTF-8''" +
+                                              urllib.parse.quote(n)})
+        if resto.startswith("/musica/"):
+            n = limpio(resto[len("/musica/"):])
+            d = carpeta_musica()
+            p = os.path.join(d, n) if (d and n) else ""
+            if not p or os.path.islink(p) or not os.path.isfile(p):
+                return self._json({"ok": False, "error": "no existe"}, 404)
+            return self._audio(p, n)
+        return self._json({"ok": False, "error": "ruta desconocida"}, 404)
+
+    def _audio(self, path, nombre):
+        size = os.path.getsize(path)
+        a, b = 0, size - 1
+        rng = self.headers.get("Range")
+        code = 200
+        extra = {"Accept-Ranges": "bytes"}
+        if rng and rng.startswith("bytes="):
+            try:
+                x, y = rng[6:].split("-", 1)
+                if x:
+                    a = int(x)
+                    b = int(y) if y else size - 1
+                else:
+                    a = max(0, size - int(y))
+                b = min(b, size - 1)
+                if a > b:
+                    raise ValueError
+                code = 206
+                extra["Content-Range"] = "bytes %d-%d/%d" % (a, b, size)
+            except Exception:
+                a, b, code = 0, size - 1, 200
+                extra.pop("Content-Range", None)
+        ct = mimetypes.guess_type(nombre)[0] or "audio/mpeg"
+        self.send_response(code)
+        self.send_header("Content-Type", ct)
+        self.send_header("Content-Length", str(b - a + 1))
+        for k, v in extra.items():
+            self.send_header(k, v)
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(a)
+                rest = b - a + 1
+                while rest > 0:
+                    blk = f.read(min(65536, rest))
+                    if not blk:
+                        break
+                    self.wfile.write(blk)
+                    rest -= len(blk)
+        except Exception:
+            pass
+
+    def do_POST(self):
+        ESTADO["peticiones"] += 1
+        u = urllib.parse.urlsplit(self.path)
+        pref, est = self._gate(u)
+        if est == 429:
+            return self._json({"ok": False, "error": "demasiados intentos; espera un minuto"}, 429, cerrar=True)
+        if est:
+            return self._json({"ok": False, "error": "codigo"}, 403, cerrar=True)
+        resto = u.path[len(pref):] or "/"
+        q = urllib.parse.parse_qs(u.query)
+        largo = self._largo()
+
+        # Subida de archivos: se copia en trozos, sin cargarla entera en memoria
+        if resto == "/subir" or resto.startswith("/subir/"):
+            n = limpio((q.get("nombre") or [resto[len("/subir/"):] if resto.startswith("/subir/") else "archivo"])[0])
+            if not n:
+                return self._json({"ok": False, "error": "nombre no valido"}, 400, cerrar=True)
+            if largo <= 0:
+                return self._json({"ok": False, "error": "archivo vacio"}, 400, cerrar=True)
+            if largo > MAX_SUBIDA:
+                return self._json({"ok": False, "error": "archivo demasiado grande (maximo %d MB)" %
+                                   (MAX_SUBIDA // (1024 * 1024))}, 413, cerrar=True)
+            dest = ""
+            try:
+                os.makedirs(DIR_ENLACE, exist_ok=True)
+                base, ext = os.path.splitext(n)
+                dest = os.path.join(DIR_ENLACE, n)
+                k = 1
+                while os.path.exists(dest):
+                    dest = os.path.join(DIR_ENLACE, "%s-%d%s" % (base, k, ext))
+                    k += 1
+                sent = largo
+                with open(dest, "wb") as f:
+                    while sent > 0:
+                        blk = self.rfile.read(min(BLOQUE, sent))
+                        if not blk:
+                            raise IOError("conexion cortada")
+                        f.write(blk)
+                        sent -= len(blk)
+            except Exception:
+                try:
+                    if dest:
+                        os.unlink(dest)
+                except OSError:
+                    pass
+                return self._json({"ok": False, "error": "subida incompleta"}, 400, cerrar=True)
+            dest = os.path.abspath(dest)
+            if not dest.startswith(os.path.abspath(DIR_ENLACE) + os.sep):
+                try:
+                    os.unlink(dest)
+                except OSError:
+                    pass
+                return self._json({"ok": False, "error": "nombre no valido"}, 400)
+            registrar("Subido: %s (%d KB)" % (os.path.basename(dest), largo // 1024))
+            return self._json({"ok": True, "nombre": os.path.basename(dest)})
+
+        # Resto de rutas: cuerpo pequeno (JSON)
+        if largo > MAX_CUERPO:
+            return self._json({"ok": False, "error": "peticion demasiado grande"}, 413, cerrar=True)
+        body = self.rfile.read(largo) if largo > 0 else b""
+        try:
+            if resto == "/borrar":
+                n = limpio((q.get("nombre") or [""])[0])
+                p = os.path.join(DIR_ENLACE, n) if n else ""
+                if p and not os.path.islink(p) and os.path.isfile(p):
+                    os.unlink(p)
+                    registrar("Borrado: " + n)
+                    return self._json({"ok": True})
+                return self._json({"ok": False, "error": "no existe"}, 404)
+            if resto == "/portapapeles":
+                try:
+                    txt = json.loads(body.decode("utf-8", "replace")).get("texto", "")
+                except Exception:
+                    txt = ""
+                ok = portapapeles_set(txt)
+                if ok:
+                    registrar("Portapapeles recibido del movil")
+                return self._json({"ok": ok})
+            if resto == "/accion":
+                try:
+                    acc = json.loads(body.decode("utf-8", "replace")).get("accion", "")
+                except Exception:
+                    acc = ""
+                if acc not in ACCIONES:
+                    return self._json({"ok": False, "error": "accion desconocida"}, 400)
+                cmd, msg = ACCIONES[acc]
+                T.spawn(cmd)
+                registrar("Control: " + msg)
+                return self._json({"ok": True, "msg": msg})
+        except Exception as exc:
+            return self._json({"ok": False, "error": str(exc)[:120]}, 500)
+        return self._json({"ok": False, "error": "ruta desconocida"}, 404)
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def direcciones(port):
+    res = []
+    for _, ip in T.ipv4_list():
+        # ip -4 devuelve la direccion con mascara (10.0.2.15/24): se quita
+        res.append("http://%s:%d/%s/" % (ip.split("/")[0], port, ESTADO["code"]))
+    return res
+
+
+def arrancar_servidor():
+    os.makedirs(DIR_ENLACE, exist_ok=True)
+    code = cargar_codigo() or nuevo_codigo()
+    ESTADO["code"] = code
+    for p in range(PORT_BASE, PORT_BASE + 12):
+        try:
+            srv = Servidor(("0.0.0.0", p), Handler)
+        except OSError:
+            continue
+        ESTADO["port"] = p
+        ESTADO["srv"] = srv
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.3}, daemon=True).start()
+        return srv
+    return None
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--codigo":
+        code = cargar_codigo() or nuevo_codigo()
+        ESTADO["code"] = code
+        print("codigo=%s puerto=%d carpeta=%s" % (code, PORT_BASE, DIR_ENLACE))
+        for u in direcciones(PORT_BASE):
+            print(u)
+        return
+
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    EXTRA_CSS = b"""
+.tux-content { background-color: #132b2f; }
+.tux-page-title { font-size: 19px; font-weight: bold; color: #eaf4f4; }
+.tux-code { font-size: 44px; font-weight: bold; color: #7fe0d8; }
+.tux-url { background-color: #0b1c1f; border: 1px solid #2e5256; border-radius: 8px; padding: 6px 10px; color: #eaf4f4; font-size: 12px; }
+.tux-log { color: #98b6ba; font-size: 10px; }
+"""
+    T.install_css(EXTRA_CSS)
+
+    class Enlace(Gtk.Window):
+        def __init__(self):
+            Gtk.Window.__init__(self, title="Tux Enlace (teléfono)")
+            self.set_default_size(820, 560)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.connect("destroy", self.on_close)
+            self.srv = False
+
+            root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            self.add(root)
+
+            left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            left.get_style_context().add_class("tux-side")
+            left.set_size_request(290, -1)
+            left.set_border_width(14)
+            root.pack_start(left, False, False, 0)
+
+            head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            head.pack_start(T.icon_image("tux-enlace", 32), False, False, 0)
+            head.pack_start(T.label("Tux Enlace", "tux-side-title"), True, True, 0)
+            left.pack_start(head, False, False, 0)
+
+            left.pack_start(T.label("Código para entrar", "tux-muted"), False, False, 4)
+            self.lbl_code = T.label(ESTADO["code"], "tux-code", xalign=0.5)
+            left.pack_start(self.lbl_code, False, False, 0)
+
+            left.pack_start(T.label("Dirección en el móvil", "tux-muted"), False, False, 4)
+            self.urls_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            left.pack_start(self.urls_box, False, False, 0)
+
+            self.lbl_state = T.label("", "tux-teal", wrap=True, maxw=30)
+            left.pack_start(self.lbl_state, False, False, 6)
+
+            self.b_toggle = T.button("Detener", icon="tux-ligero", onclick=self.toggle)
+            left.pack_start(self.b_toggle, False, False, 0)
+            left.pack_start(T.button("Abrir carpeta Enlace", icon="tux-archivos",
+                                     onclick=lambda: T.spawn(["/usr/local/bin/tux-archivos", DIR_ENLACE])),
+                            False, False, 0)
+            left.pack_start(Gtk.Box(), True, True, 0)
+            left.pack_start(T.label("Sin instalar nada en el móvil ni nube de por medio: todo va por tu "
+                                    "Wi-Fi o por el punto de acceso del teléfono.", "tux-tiny", wrap=True, maxw=34),
+                            False, False, 0)
+
+            right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            right.get_style_context().add_class("tux-content")
+            right.set_border_width(14)
+            root.pack_start(right, True, True, 0)
+
+            right.pack_start(T.label("Tu teléfono, conectado al PC", "tux-page-title"), False, False, 0)
+
+            def paso(titulo, texto, icon):
+                card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                card.get_style_context().add_class("tux-card")
+                card.pack_start(T.icon_image(icon, 24), False, False, 0)
+                col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+                col.pack_start(T.label(titulo, "tux-h2"), False, False, 0)
+                col.pack_start(T.label(texto, "tux-muted", wrap=True, maxw=56), True, True, 0)
+                card.pack_start(col, True, True, 0)
+                right.pack_start(card, False, False, 0)
+
+            paso("1. Conecta el móvil a la misma red", "Usa la misma Wi-Fi que el PC o, si no hay, activa el "
+                 "punto de acceso del móvil y conecta el PC a él en Centro Tux → Red.", "tux-red")
+            paso("2. Abre el navegador del móvil", "Escribe la dirección con el código que sale a la izquierda "
+                 "(por ejemplo http://192.168.1.20:8765/4821/).", "tux-navegador")
+            paso("3. Archivos, música, portapapeles y control", "Sube o baja documentos, oye la música del PC "
+                 "en el móvil (y por su Bluetooth si tienes altavoz), comparte texto y controla el equipo.",
+                 "tux-enlace")
+            paso("¿Controlar el móvil desde el PC?", "Leer las notificaciones del teléfono o manejarlo desde el "
+                 "escritorio necesita una aplicación instalada en el móvil (Android); Tux Enlace no la incluye. "
+                 "Sí funciona al revés: el móvil maneja el PC sin instalar nada.", "tux-ayuda")
+
+            right.pack_start(T.label("Actividad reciente", "tux-section"), False, False, 4)
+            self.log = T.label("", "tux-log", wrap=True, maxw=70)
+            right.pack_start(self.log, False, False, 0)
+
+            self.refresh_urls()
+            self.arrancar()
+            GLib.timeout_add(1500, self._tick)
+
+        def refresh_urls(self):
+            T.clear(self.urls_box)
+            urls = direcciones(ESTADO["port"])
+            if not urls:
+                self.urls_box.pack_start(T.label("Sin red. Conecta la Wi-Fi o el cable.", "tux-warn",
+                                                 wrap=True, maxw=30), False, False, 0)
+            for u in urls:
+                lb = T.label(u, "tux-url", wrap=True, maxw=34)
+                lb.set_selectable(True)
+                self.urls_box.pack_start(lb, False, False, 0)
+            self.urls_box.show_all()
+
+        def arrancar(self):
+            try:
+                cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            except Exception:
+                cb = None
+            GTK_READY["clip"] = cb
+            srv = arrancar_servidor()
+            self.srv = srv is not None
+            self.lbl_code.set_text(ESTADO["code"])
+            if srv is None:
+                self.lbl_state.set_text("No pude abrir el puerto %d. ¿Está en uso?" % PORT_BASE)
+                self.b_toggle.set_label("Reintentar")
+            else:
+                self.b_toggle.set_label("Detener")
+            self.refresh_urls()
+
+        def toggle(self, *_a):
+            if self.srv and ESTADO["srv"] is not None:
+                try:
+                    ESTADO["srv"].shutdown()
+                    ESTADO["srv"].server_close()
+                except Exception:
+                    pass
+                ESTADO["srv"] = None
+                self.srv = False
+                self.lbl_state.set_text("Servidor detenido.")
+                self.b_toggle.set_label("Iniciar")
+            else:
+                self.arrancar()
+
+        def _tick(self):
+            if self.srv:
+                n = ESTADO["peticiones"]
+                self.lbl_state.set_text("Activo en el puerto %d · %d peticiones%s" %
+                                        (ESTADO["port"], n,
+                                         "" if n else " · esperando al teléfono"))
+                urls = direcciones(ESTADO["port"])
+                if not urls or urls != getattr(self, "_urls_prev", None):
+                    self._urls_prev = urls
+                    self.refresh_urls()
+            self.log.set_text("\n".join(ESTADO["log"][-5:]))
+            return True
+
+        def on_close(self, *_a):
+            if ESTADO["srv"] is not None:
+                try:
+                    ESTADO["srv"].shutdown()
+                    ESTADO["srv"].server_close()
+                except Exception:
+                    pass
+                ESTADO["srv"] = None
+            Gtk.main_quit()
+
+    win = Enlace()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

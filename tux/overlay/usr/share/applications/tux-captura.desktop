@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Captura de pantalla
+Name[es]=Captura de pantalla
+Comment=Guarda una captura en Imágenes (Impr Pant)
+Comment[es]=Guarda una captura en Imágenes (Impr Pant)
+Exec=/usr/local/bin/tux-captura
+Icon=tux-captura
+Terminal=false
+Categories=Utility;Graphics;
+StartupNotify=true

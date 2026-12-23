@@ -1,0 +1,366 @@
+/* Tux Linux 1.0 - tema GTK 3 «TuxDark»
+   Paleta: fondo #132b2f, tarjetas #203e42, verde azulado #26c2ba,
+   texto #eaf4f4, texto suave #98b6ba, aviso #f2b233. */
+
+* {
+  outline-color: alpha(#26c2ba, 0.6);
+  -gtk-secondary-caret-color: #26c2ba;
+}
+
+window, .background, dialog, .dialog {
+  background-color: #132b2f;
+  color: #eaf4f4;
+}
+window.csd, dialog.csd {
+  border-radius: 12px;
+  box-shadow: none;
+  border: 1px solid #2e5256;
+}
+
+headerbar, .titlebar, .titlebar-default, headerbar.titlebar {
+  background-image: none;
+  background-color: #0e2327;
+  color: #eaf4f4;
+  border: none;
+  border-bottom: 1px solid #2e5256;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 38px;
+  padding: 0 8px;
+}
+headerbar .title, .titlebar .title {
+  font-weight: bold;
+  color: #eaf4f4;
+}
+headerbar .subtitle {
+  color: #98b6ba;
+  font-size: 0.85em;
+}
+
+label, .label {
+  color: #eaf4f4;
+}
+label:disabled, .dim-label, label.dim-label {
+  color: #6f8f93;
+}
+label link, link {
+  color: #26c2ba;
+}
+label.error, .error {
+  color: #e06850;
+}
+
+/* Botones */
+button, .button, button.image-button, button.text-button, spinbutton button,
+headerbar button, headerbar button.titlebutton, filechooser button {
+  background-image: none;
+  background-color: #203e42;
+  color: #eaf4f4;
+  border: 1px solid #2e5256;
+  border-radius: 9px;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  padding: 5px 11px;
+  min-height: 20px;
+  transition: background-color 120ms ease;
+}
+button:hover, .button:hover, headerbar button:hover {
+  background-color: #189694;
+  border-color: #26c2ba;
+  color: #ffffff;
+}
+button:active, button:checked, .button:active, .button:checked,
+button:checked:hover {
+  background-color: #0e6e6c;
+  border-color: #26c2ba;
+  color: #ffffff;
+}
+button:disabled, .button:disabled {
+  background-color: #182f33;
+  color: #5f7c80;
+  border-color: #223d41;
+}
+button.flat, .flat, headerbar button.titlebutton {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+button.flat:hover, .flat:hover, headerbar button.titlebutton:hover {
+  background-color: #189694;
+  border-color: #26c2ba;
+}
+button.destructive-action, button.suggested-action {
+  background-color: #189694;
+  border-color: #26c2ba;
+  color: #ffffff;
+}
+button.suggested-action:hover {
+  background-color: #26c2ba;
+}
+
+/* Campos de texto */
+entry, entry.search, spinbutton, .entry {
+  background-image: none;
+  background-color: #0f2428;
+  color: #eaf4f4;
+  border: 1px solid #2e5256;
+  border-radius: 9px;
+  box-shadow: none;
+  caret-color: #26c2ba;
+  padding: 6px 9px;
+  min-height: 22px;
+}
+entry:focus, entry:focus-within {
+  border-color: #26c2ba;
+  box-shadow: 0 0 0 1px alpha(#26c2ba, 0.35);
+}
+entry placeholder, entry .placeholder {
+  color: #6f8f93;
+}
+entry:disabled {
+  color: #5f7c80;
+}
+textview, textview.view, textview text, .view text {
+  background-color: #0f2428;
+  color: #eaf4f4;
+  caret-color: #26c2ba;
+}
+text selection, entry selection, label selection {
+  background-color: #189694;
+  color: #ffffff;
+}
+
+/* Listas, arboles y vistas de iconos */
+list, listview, treeview.view, iconview.view, flowbox, .view, scrolledwindow {
+  background-color: transparent;
+  color: #eaf4f4;
+}
+list row, treeview.view {
+  border-radius: 8px;
+  padding: 4px;
+}
+list row:hover, treeview.view:hover {
+  background-color: #1a3a3f;
+}
+list row:selected, list row:selected:hover, treeview.view:selected,
+iconview.view:selected, flowboxchild:selected, .view:selected {
+  background-color: #189694;
+  color: #ffffff;
+  border-radius: 8px;
+}
+treeview.view header button {
+  background-color: #0e2327;
+  color: #98b6ba;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid #2e5256;
+  padding: 5px 8px;
+  font-weight: bold;
+}
+treeview.view header button:hover {
+  background-color: #163a3e;
+  color: #eaf4f4;
+}
+
+/* Menus y ventanas emergentes */
+menu, .menu, .context-menu, popover, popover.background, popover > box {
+  background-color: #163236;
+  color: #eaf4f4;
+  border: 1px solid #2e5256;
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: none;
+}
+menuitem, menu menuitem, modelbutton {
+  border-radius: 7px;
+  padding: 5px 9px;
+  min-height: 20px;
+  color: #eaf4f4;
+}
+menuitem:hover, menu menuitem:hover, modelbutton:hover,
+menuitem:selected {
+  background-color: #189694;
+  color: #ffffff;
+}
+menuitem:disabled {
+  color: #5f7c80;
+}
+menubar, menubar > menuitem {
+  background-color: #0e2327;
+  color: #eaf4f4;
+  padding: 4px 9px;
+}
+menubar > menuitem:hover {
+  background-color: #189694;
+  color: #ffffff;
+}
+separator, .separator {
+  background-color: #2e5256;
+  min-height: 1px;
+  min-width: 1px;
+  margin: 4px 0;
+}
+popover separator {
+  margin: 4px 0;
+}
+
+/* Barras de desplazamiento */
+scrollbar {
+  background-color: transparent;
+  border: none;
+  padding: 2px;
+}
+scrollbar slider {
+  background-color: #2e5256;
+  border-radius: 6px;
+  min-width: 6px;
+  min-height: 6px;
+  border: none;
+}
+scrollbar slider:hover {
+  background-color: #26c2ba;
+}
+scrollbar slider:active {
+  background-color: #7fe0d8;
+}
+scrolledwindow undershoot, scrolledwindow overshoot {
+  background: none;
+}
+
+/* Interruptores y deslizadores */
+switch {
+  background-image: none;
+  background-color: #2e5256;
+  border: 1px solid #3a6165;
+  border-radius: 15px;
+  min-width: 46px;
+  min-height: 24px;
+  box-shadow: none;
+}
+switch:checked {
+  background-color: #189694;
+  border-color: #26c2ba;
+}
+switch slider {
+  background-color: #eaf4f4;
+  border: none;
+  border-radius: 50%;
+  min-width: 18px;
+  min-height: 18px;
+  box-shadow: none;
+}
+switch:disabled {
+  background-color: #1a3337;
+}
+
+scale {
+  padding: 6px 0;
+}
+scale trough {
+  background-color: #2e5256;
+  border-radius: 5px;
+  min-height: 6px;
+  min-width: 6px;
+  border: none;
+}
+scale highlight, scale fill {
+  background-color: #26c2ba;
+  border-radius: 5px;
+  border: none;
+}
+scale slider {
+  background-color: #eaf4f4;
+  border: 2px solid #26c2ba;
+  border-radius: 50%;
+  min-width: 16px;
+  min-height: 16px;
+  margin: -6px;
+  box-shadow: none;
+}
+scale slider:hover {
+  background-color: #ffffff;
+  border-color: #7fe0d8;
+}
+scale marks, scale value {
+  color: #98b6ba;
+}
+
+/* Pestañas */
+notebook, notebook > stack, notebook > header {
+  background-color: transparent;
+  color: #eaf4f4;
+}
+notebook tab {
+  background-color: #0e2327;
+  border: 1px solid #2e5256;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  padding: 6px 12px;
+  color: #98b6ba;
+}
+notebook tab:checked {
+  background-color: #203e42;
+  color: #eaf4f4;
+  border-color: #26c2ba;
+}
+
+/* Varios */
+tooltip, tooltip.background {
+  background-color: #0c2225;
+  color: #eaf4f4;
+  border: 1px solid #26c2ba;
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+paned > separator, paned separator {
+  background-color: #2e5256;
+  min-width: 2px;
+  min-height: 2px;
+}
+frame > border, .frame {
+  border: 1px solid #2e5256;
+  border-radius: 10px;
+}
+progressbar trough {
+  background-color: #2e5256;
+  border-radius: 5px;
+  min-height: 6px;
+}
+progressbar progress {
+  background-color: #26c2ba;
+  border-radius: 5px;
+  min-height: 6px;
+}
+checkbutton, radiobutton {
+  color: #eaf4f4;
+}
+check, radio {
+  background-color: #0f2428;
+  border: 1px solid #3a6165;
+  border-radius: 5px;
+  min-width: 16px;
+  min-height: 16px;
+}
+check:checked, radio:checked {
+  background-color: #189694;
+  border-color: #26c2ba;
+  color: #ffffff;
+}
+infobar, .infobar {
+  border-radius: 10px;
+  border: 1px solid #2e5256;
+}
+filechooser .dialog-action-box, placessidebar {
+  background-color: #0e2327;
+  border-color: #2e5256;
+}
+placessidebar row:selected {
+  background-color: #189694;
+  color: #ffffff;
+}
+/* Sin animaciones pesadas: Tux Linux es ligero */
+* {
+  animation-duration: 0ms;
+  transition-duration: 0ms;
+}

@@ -1,0 +1,881 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Tienda Tux: instala y quita programas en Tux Linux 1.0.
+
+Usa los repositorios oficiales de antiX/Debian a través de APT. Tiene:
+  * un catálogo corto de programas ligeros recomendados para este equipo;
+  * la sección «Repositorio» con TODOS los paquetes disponibles (i386), con
+    buscador y filtro de librerías, para instalar o quitar cualquiera;
+  * el buscador general, que mira la tienda y los repositorios a la vez.
+
+Las descargas son manuales: la tienda solo actúa cuando pulsas «Instalar».
+Uso: tux-tienda [--buscar=TEXTO] [--repositorio]
+"""
+import gzip
+import os
+import re
+import subprocess
+import sys
+import threading
+import unicodedata
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk, Pango  # noqa: E402
+
+EXTRA_CSS = b"""
+.tux-content { background-color: #132b2f; }
+.tux-page-title { font-size: 19px; font-weight: bold; color: #eaf4f4; }
+.tux-app-name { font-size: 13px; font-weight: bold; color: #eaf4f4; }
+.tux-app-desc { font-size: 11px; color: #a9c4c8; }
+.tux-app-cat { font-size: 9px; color: #26c2ba; }
+.tux-search { background-color: #203e42; border: 1px solid #2e5256; border-radius: 10px; padding: 5px 10px; }
+.tux-store-log { background-color: #0b1c1f; color: #a9c4c8; font-size: 10px; border-radius: 8px; padding: 6px 8px; }
+.tux-store-btn { background-color: #189694; border: 1px solid #26c2ba; border-radius: 9px; padding: 6px 14px; color: #ffffff; font-weight: bold; background-image: none; box-shadow: none; }
+.tux-store-btn:hover { background-color: #26c2ba; color: #0e2327; }
+.tux-store-quitar { background-color: #203e42; border: 1px solid #2e5256; border-radius: 9px; padding: 6px 14px; color: #eaf4f4; background-image: none; box-shadow: none; }
+.tux-store-quitar:hover { background-color: #2e5256; }
+.tux-store-row { background-color: #203e42; border-radius: 12px; padding: 8px 10px; }
+"""
+
+# Categorias de la barra lateral: (clave, nombre, icono)
+CATS = [
+    ("destacados", "Destacados", "tux-tienda"),
+    ("internet", "Internet", "tux-navegador"),
+    ("oficina", "Oficina", "tux-editor"),
+    ("multimedia", "Multimedia", "tux-multimedia"),
+    ("juegos", "Juegos", "tux-juegos"),
+    ("sistema", "Sistema", "tux-ajustes"),
+    ("utilidades", "Utilidades", "tux-compresor"),
+    ("instalados", "Instalados", "tux-archivos"),
+    ("repositorio", "Repositorio", "tux-buscar"),
+]
+
+# Catalogo propio: paquete -> (nombre, descripcion, categoria, icono, ligero)
+CATALOG = {
+    # Internet
+    "dillo": ("Dillo", "Navegador diminuto y muy rapido para webs sencillas.", "internet", "tux-navegador", True),
+    "firefox-esr": ("Firefox ESR", "Navegador completo con extensiones. Pesa bastante en RAM.", "internet", "tux-navegador", False),
+    "transmission-gtk": ("Transmission", "Descarga archivos por BitTorrent.", "internet", "tux-actualizaciones", True),
+    "pidgin": ("Pidgin", "Mensajeria instantanea (XMPP, IRC y mas).", "internet", "tux-red", False),
+    "remmina": ("Remmina", "Escritorio remoto (VNC, RDP, SSH).", "internet", "tux-pantalla", False),
+    # Oficina
+    "mousepad": ("Mousepad", "Editor de texto ligero, con resaltado y busqueda.", "oficina", "tux-editor", True),
+    "abiword": ("AbiWord", "Procesador de textos sencillo y ligero.", "oficina", "tux-editor", False),
+    "gnumeric": ("Gnumeric", "Hoja de calculo ligera y compatible con Excel.", "oficina", "tux-calculadora", False),
+    "evince": ("Visor de documentos", "Abre PDF, libros electronicos y comics.", "oficina", "tux-compresor", False),
+    # Multimedia
+    "gpicview": ("GpicView", "Visor de imagenes muy rapido.", "multimedia", "tux-apariencia", True),
+    "parole": ("Parole", "Reproductor de video y musica sencillo.", "multimedia", "tux-multimedia", True),
+    "lxmusic": ("LXMusic", "Reproductor de musica minimo.", "multimedia", "tux-volumen", True),
+    "audacious": ("Audacious", "Reproductor de musica con listas y ecualizador.", "multimedia", "tux-volumen", False),
+    "vlc": ("VLC", "Reproduce casi cualquier video o audio. Pesa bastante.", "multimedia", "tux-multimedia", False),
+    # Juegos
+    "ace-of-penguins": ("Ace of Penguins", "Solitarios y juegos de cartas con pinguinos.", "juegos", "tux-juegos", True),
+    "gnome-mines": ("Buscaminas", "El clasico Buscaminas.", "juegos", "tux-juegos", True),
+    "aisleriot": ("Solitarios AisleRiot", "Coleccion de solitarios de cartas.", "juegos", "tux-juegos", False),
+    # Sistema
+    "gvfs": ("Papelera y discos (gvfs)", "Papelera y montaje de USB en el gestor de archivos.", "sistema", "tux-archivos", True),
+    "gdebi": ("GDebi", "Instala archivos .deb con un clic.", "sistema", "tux-compresor", False),
+    "synaptic": ("Synaptic", "Gestor grafico de paquetes de Debian.", "sistema", "tux-ajustes", False),
+    "gparted": ("GParted", "Editor de particiones.", "sistema", "tux-ajustes", False),
+    "htop": ("htop", "Monitor de procesos y memoria en la terminal.", "sistema", "tux-terminal", True),
+    # Utilidades
+    "galculator": ("Calculadora", "Calculadora cientifica con modo basico (ya viene instalada).", "utilidades", "tux-calculadora", True),
+    "xarchiver": ("Compresor", "Crea y abre ZIP, RAR, 7z, TAR y mas.", "utilidades", "tux-compresor", True),
+    "file-roller": ("File Roller", "Gestor de archivos comprimidos de GNOME.", "utilidades", "tux-compresor", False),
+    "mirage": ("Mirage", "Visor de imagenes con zoom y presentacion.", "utilidades", "tux-apariencia", True),
+}
+
+DESTACADOS = ["firefox-esr", "mousepad", "xarchiver", "gpicview", "parole",
+              "synaptic", "gvfs", "abiword", "gnumeric", "transmission-gtk",
+              "ace-of-penguins", "htop"]
+
+# Filtro de paquetes de sistema en las busquedas del repositorio
+PREF_MALOS = ("gir1.2-", "python3-", "fonts-", "xfonts-", "task-", "linux-", "firmware-")
+SUFF_MALOS = ("-dev", "-dbg", "-doc", "-dbgsym", "-common", "-data", "-l10n", "-dbg")
+
+ENV = dict(os.environ)
+ENV["DEBIAN_FRONTEND"] = "noninteractive"
+ENV["LANG"] = "C"
+ENV["LC_ALL"] = "C"
+APT = ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "LANG=C",
+       "LC_ALL=C", "apt-get", "-y", "-o", "Dpkg::Options::=--force-confdef",
+       "-o", "Dpkg::Options::=--force-confold"]
+
+
+def is_installed(pkg):
+    res = T.run(["dpkg-query", "-W", "-f=${Status}", pkg], 5)
+    return res.returncode == 0 and "install ok installed" in (res.stdout or "")
+
+
+def have_lists():
+    d = "/var/lib/apt/lists"
+    try:
+        return any("Packages" in f for f in os.listdir(d))
+    except OSError:
+        return False
+
+
+def es_libreria(pkg):
+    if pkg.startswith(PREF_MALOS) or pkg.endswith(SUFF_MALOS):
+        return True
+    if pkg.startswith("lib") and re.search(r"\d", pkg[3:]):
+        return True
+    return False
+
+
+def pkg_sizes(pkgs):
+    """Tamano instalado (MB) de cada paquete segun APT: {pkg: MB}."""
+    res = {}
+    pkgs = [p for p in pkgs if p]
+    if not pkgs:
+        return res
+    r = T.run(["apt-cache", "show", "--no-all-versions"] + pkgs, 12)
+    cur = None
+    for line in (r.stdout or "").splitlines():
+        if line.startswith("Package: "):
+            cur = line.split(":", 1)[1].strip()
+        elif line.startswith("Installed-Size: ") and cur:
+            try:
+                res[cur] = int(line.split(":", 1)[1].strip()) / 1024.0
+            except ValueError:
+                pass
+            cur = None
+    return res
+
+
+def fmt_mb(mb):
+    if not mb:
+        return ""
+    if mb >= 1024:
+        return ("%.1f GB" % (mb / 1024.0)).replace(".", ",")
+    if mb < 0.1:
+        return "< 0,1 MB"
+    return ("%.1f MB" % mb).replace(".", ",") if mb < 10 else "%d MB" % round(mb)
+
+
+# Indice de todo el repositorio, generado al crear el ISO (tools/tux-indice-tienda.py):
+# una linea por paquete: nombre <TAB> tamano_KB <TAB> descripcion. Buscar en el es
+# instantaneo incluso en un Atom N270 o en QEMU; si falta, se usa apt-cache search.
+INDICE_PATH = "/usr/share/tux/tienda/indice.txt.gz"
+_INDICE = {"lista": None, "sizes": {}, "cargando": False}
+
+
+def sin_acentos(s):
+    s = unicodedata.normalize("NFD", s or "")
+    return "".join(ch for ch in s if unicodedata.category(ch) != "Mn").lower()
+
+
+def cargar_indice():
+    """Carga el indice una sola vez: lista de (nombre, descripcion, kb)."""
+    if _INDICE["lista"] is not None:
+        return _INDICE["lista"]
+    if _INDICE["cargando"]:
+        while _INDICE["cargando"] and _INDICE["lista"] is None:
+            import time
+            time.sleep(0.1)
+        return _INDICE["lista"]
+    try:
+        if not os.path.exists(INDICE_PATH):
+            return None
+    except OSError:
+        return None
+    _INDICE["cargando"] = True
+    lista = []
+    sizes = {}
+    try:
+        with gzip.open(INDICE_PATH, "rt", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 3:
+                    parts += [""] * (3 - len(parts))
+                pkg, kb, desc = parts[0], parts[1], parts[2]
+                try:
+                    kb = int(kb)
+                except ValueError:
+                    kb = 0
+                if pkg:
+                    lista.append((pkg, kb, desc))
+                    if kb > 0:
+                        sizes[pkg] = kb
+    except Exception:
+        lista = []
+    _INDICE["sizes"] = sizes
+    _INDICE["lista"] = lista if lista else None
+    _INDICE["cargando"] = False
+    return _INDICE["lista"]
+
+
+# Palabras vacias y traduccion de espanol a ingles para buscar por lo que hace
+# un programa (las descripciones de Debian estan en ingles).
+STOP = {"de", "la", "el", "los", "las", "un", "una", "unos", "unas", "para", "en", "y", "o",
+        "con", "que", "del", "al", "por", "a", "mi", "tu", "su", "como", "mas", "muy"}
+SINON = {
+    "fotos": "photo image picture", "foto": "photo image picture", "imagen": "image graphics picture",
+    "imagenes": "image graphics picture", "musica": "music audio song", "musical": "music audio",
+    "reproductor": "player", "video": "video movie", "videos": "video movie",
+    "juego": "game games", "juegos": "game games", "navegador": "browser web",
+    "texto": "text word editor", "documento": "document word pdf", "documentos": "document word pdf",
+    "calculadora": "calculator calc", "compresor": "archive compression zip",
+    "correo": "mail email", "mensajeria": "messenger chat im", "disco": "disk fs filesystem",
+    "red": "network networking", "redes": "network networking", "captura": "screenshot capture",
+    "editor": "editor edit", "dibujo": "draw paint graphics", "dibujar": "draw paint graphics",
+    "descargar": "download torrent", "descargas": "download torrent", "reloj": "clock",
+    "clima": "weather", "mapas": "map", "mapa": "map", "notas": "note notes",
+    "fuentes": "font", "impresora": "printer print", "escaner": "scanner scan",
+    "musica.": "music", "reproducir": "player play", "grabar": "record burn", "quemar": "burn",
+}
+
+
+def buscar_indice(txt, hide_libs, limit):
+    """Busca en el indice. Devuelve (resultados, total). Cada resultado: (pkg, desc)."""
+    lst = cargar_indice()
+    if not lst:
+        return [], 0
+    toks = []
+    for t in sin_acentos(txt).split():
+        if not t or t in STOP:
+            continue
+        alts = [t] + SINON.get(t, "").split()
+        toks.append(alts)
+    if not toks:
+        return [], 0
+    minimo = max(1, (len(toks) + 1) // 2)
+    hits = []
+    for pkg, kb, desc in lst:
+        if hide_libs and es_libreria(pkg):
+            continue
+        pl = pkg.lower()
+        dl = sin_acentos(desc)
+        matched = 0
+        en_nombre = 0
+        for alts in toks:
+            if any(a in pl for a in alts):
+                matched += 1
+                en_nombre += 1
+            elif any(a in dl for a in alts):
+                matched += 1
+        if matched < minimo:
+            continue
+        if matched == len(toks):
+            sc = 0 if en_nombre == len(toks) else (1 if en_nombre else 3)
+        else:
+            sc = 4
+        hits.append((sc, -matched, pkg in CATALOG, len(pkg), pkg, desc))
+    hits.sort(key=lambda h: (h[0], h[1], h[2], h[3], h[4]))
+    total = len(hits)
+    return [(h[4], h[5]) for h in hits[:limit]], total
+
+
+def icon_for(desc):
+    d = (desc or "").lower()
+    for keys, icon in (
+            (("video", "reproductor", "multimedia", "musica", "música", "audio", "sonido", "music",
+              "sound", "media player", "mp3"), "tux-multimedia"),
+            (("juego", "juegos", "cartas", "puzzle", "game", "chess", "arcade"), "tux-juegos"),
+            (("navegador", "web", "internet", "navegacion", "browser", "http"), "tux-navegador"),
+            (("imagen", "imagenes", "foto", "fotos", "grafico", "image", "photo", "graphics", "paint",
+              "picture"), "tux-apariencia"),
+            (("editor", "texto", "procesador", "oficina", "pdf", "documento", "word processor",
+              "text editor", "office"), "tux-editor"),
+            (("wifi", "wi-fi", "red", "redes", "ssh", "vnc", "torrent", "correo", "mail", "network",
+              "chat", "messenger", "ftp"), "tux-red"),
+            (("terminal", "consola", "shell", "sistema", "monitor", "system"), "tux-terminal"),
+    ):
+        if any(k in d for k in keys):
+            return icon
+    return "tux-compresor"
+
+
+def pretty_cmd(cmd):
+    return " ".join(cmd)
+
+
+class Tienda(Gtk.Window):
+    def __init__(self, buscar="", repositorio=False):
+        Gtk.Window.__init__(self, title="Tienda Tux")
+        self.set_default_size(900, 580)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.connect("destroy", Gtk.main_quit)
+        self.cat = "destacados"
+        self.prev_cat = "destacados"
+        self.in_repo = repositorio
+        self.busy = False
+        self.rows = []          # (pkg, boton, etiqueta_meta, meta_base)
+        self.nav_buttons = {}
+        self._repo_token = 0
+        self._first_show = True
+        self._repo_txt = ""
+        self.repo_limit = 40
+        self._repo_more = None
+        self.repo_count = None
+        self.index_n = None
+
+        try:
+            self.ram_mb = T.mem_mb()[0]
+        except Exception:
+            self.ram_mb = 1024.0
+
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.add(root)
+
+        # ------------------------------------------------- barra lateral
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        side.get_style_context().add_class("tux-side")
+        side.set_size_request(210, -1)
+        side.set_border_width(12)
+        root.pack_start(side, False, False, 0)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.pack_start(T.icon_image("tux-tienda", 30), False, False, 0)
+        head.pack_start(T.label("Tienda Tux", "tux-side-title"), True, True, 0)
+        head.set_margin_bottom(10)
+        side.pack_start(head, False, False, 0)
+
+        for key, name, icon in CATS:
+            b = Gtk.Button()
+            b.get_style_context().add_class("tux-nav")
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            box.pack_start(T.icon_image(icon, 20), False, False, 0)
+            lb = Gtk.Label(label=name)
+            lb.set_xalign(0.0)
+            box.pack_start(lb, True, True, 0)
+            b.add(box)
+            b.connect("clicked", lambda _w, k=key: self.show_cat(k))
+            side.pack_start(b, False, False, 0)
+            self.nav_buttons[key] = b
+
+        side.pack_start(Gtk.Box(), True, True, 0)
+        side.pack_start(T.label("Catalogo corto de programas ligeros + todos los paquetes de los "
+                                "repositorios oficiales de antiX y Debian (i386). Solo descarga cuando "
+                                "tu lo pides.", "tux-tiny", wrap=True, maxw=26), False, False, 0)
+
+        # ------------------------------------------------- contenido
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        content.get_style_context().add_class("tux-content")
+        content.set_border_width(14)
+        root.pack_start(content, True, True, 0)
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("Buscar en la tienda y en los repositorios")
+        self.search.get_style_context().add_class("tux-search")
+        self.search.connect("activate", self.on_search)
+        self.search.connect("search-changed", self.on_search_changed)
+        top.pack_start(self.search, True, True, 0)
+        self.b_refresh = T.button("Actualizar", icon="tux-actualizaciones",
+                                  onclick=self.refresh_lists)
+        self.b_refresh.set_tooltip_text("Descargar las listas de paquetes mas recientes")
+        top.pack_start(self.b_refresh, False, False, 0)
+        content.pack_start(top, False, False, 0)
+
+        self.title = T.label("Destacados", "tux-page-title")
+        content.pack_start(self.title, False, False, 0)
+        self.sub = T.label("", "tux-muted")
+        content.pack_start(self.sub, False, False, 0)
+
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_shadow_type(Gtk.ShadowType.NONE)
+        content.pack_start(sw, True, True, 0)
+        self.listbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        sw.add(self.listbox)
+
+        # barra de estado
+        self.status = T.label("Listo.", "tux-muted", wrap=True, maxw=90)
+        content.pack_start(self.status, False, False, 0)
+        self.progress = Gtk.ProgressBar()
+        content.pack_start(self.progress, False, False, 0)
+        self.logbox = Gtk.ScrolledWindow()
+        self.logbox.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.logbox.set_shadow_type(Gtk.ShadowType.NONE)
+        self.logbox.set_size_request(-1, 54)
+        self.log = Gtk.Label(label="")
+        self.log.set_xalign(0.0)
+        self.log.set_selectable(True)
+        self.log.set_ellipsize(Pango.EllipsizeMode.END)
+        self.log.set_max_width_chars(120)
+        self.log.get_style_context().add_class("tux-store-log")
+        self.logbox.add(self.log)
+        content.pack_start(self.logbox, False, False, 0)
+
+        self.show_cat("repositorio" if repositorio else "destacados")
+        if buscar:
+            self.search.set_text(buscar)
+        self.connect("map", self._on_map)
+        self._load_index()
+
+    # ------------------------------------------------------------- navegacion
+    def _on_map(self, _w):
+        if self._first_show:
+            self._first_show = False
+            if not have_lists():
+                GLib.idle_add(self._auto_update)
+            else:
+                self.hide_log()
+        return False
+
+    def _auto_update(self):
+        self.refresh_lists()
+        return False
+
+    def hide_log(self):
+        self.logbox.set_visible(False)
+
+    def set_nav(self, active):
+        for k, b in self.nav_buttons.items():
+            ctx = b.get_style_context()
+            ctx.remove_class("tux-nav-active")
+            if k == active:
+                ctx.add_class("tux-nav-active")
+
+    def clear_rows(self):
+        T.clear(self.listbox)
+        self.rows = []
+        self._repo_more = None
+
+    def recomendados(self):
+        """Programas destacados recomendados segun la RAM del equipo."""
+        if self.ram_mb <= 1300:
+            return [p for p in DESTACADOS if p in CATALOG and CATALOG[p][4]]
+        return [p for p in DESTACADOS if p in CATALOG]
+
+    def show_cat(self, key):
+        self.cat = key
+        if key != "buscar":
+            self.prev_cat = key
+        self.in_repo = (key == "repositorio")
+        self.set_nav(key)
+        names = dict((k, n) for k, n, _ in CATS)
+        self.title.set_text(names.get(key, "Tienda Tux"))
+        self._repo_token += 1
+        ram = ("%.1f GB" % (self.ram_mb / 1024.0)).replace(".", ",")
+        subs = {
+            "destacados": "Elegidos para tu equipo (%s de RAM): los ligeros primero." % ram,
+            "instalados": "Programas de la tienda que ya tienes en el sistema.",
+            "internet": "Navegar, descargar y comunicarte.",
+            "oficina": "Escribir, calcular y ver documentos.",
+            "multimedia": "Fotos, musica y video.",
+            "juegos": "Para pasar un rato.",
+            "sistema": "Herramientas del sistema.",
+            "utilidades": "Pequeñas herramientas del dia a dia.",
+            "repositorio": "Todos los paquetes de los repositorios oficiales de antiX y Debian (i386). "
+                           "Busca arriba y pulsa Instalar o Quitar.",
+        }
+        self.sub.set_text(subs.get(key, ""))
+        self.clear_rows()
+        if key == "repositorio":
+            self.build_repo_page()
+            return
+        if key == "destacados":
+            pkgs = self.recomendados()
+        elif key == "instalados":
+            pkgs = [p for p in CATALOG if is_installed(p)]
+        else:
+            pkgs = [p for p, v in CATALOG.items() if v[2] == key]
+            pkgs.sort(key=lambda p: CATALOG[p][0].lower())
+        if not pkgs:
+            self.listbox.pack_start(T.label("No hay nada por aqui todavia." if key != "instalados"
+                                            else "Aun no has instalado nada desde la tienda.",
+                                            "tux-muted"), False, False, 10)
+            self.listbox.show_all()
+            return
+        for p in sorted(pkgs, key=lambda x: (x not in DESTACADOS, CATALOG[x][0].lower())):
+            self.add_row(p, CATALOG[p][0], CATALOG[p][1], CATALOG[p][3], CATALOG[p][2])
+        self.listbox.show_all()
+        self.update_states()
+        self.fill_sizes()
+
+    # ------------------------------------------------------------- indice
+    def _load_index(self):
+        if _INDICE["lista"] is not None:
+            self._index_done(len(_INDICE["lista"]))
+            return
+        if _INDICE["cargando"] or not os.path.exists(INDICE_PATH):
+            return
+
+        def worker():
+            lst = cargar_indice()
+            GLib.idle_add(self._index_done, len(lst) if lst else None)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _index_done(self, n):
+        if n is None:
+            return False
+        self.index_n = n
+        self._set_repo_count(n)
+        if self.rows:
+            self.fill_sizes()
+        return False
+
+    def _set_repo_count(self, n):
+        if self.repo_count is not None:
+            self.repo_count.set_text("%s paquetes disponibles en el repositorio" %
+                                     format(n, ",d").replace(",", "."))
+
+    # ------------------------------------------------------------- repositorio
+    def build_repo_page(self):
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.get_style_context().add_class("tux-card")
+        self.repo_count = T.label("Contando paquetes disponibles…", "tux-h2")
+        card.pack_start(self.repo_count, False, False, 0)
+        card.pack_start(T.label("Escribe en el buscador de arriba el nombre del programa («gimp», «krita», "
+                                "«libreoffice»…) o lo que hace («editor de fotos», «reproductor»). "
+                                "Se instala y se quita igual que en la tienda.", "tux-muted", wrap=True, maxw=84),
+                        False, False, 0)
+        self.hide_libs = Gtk.CheckButton(label="Ocultar librerías y paquetes de desarrollo")
+        self.hide_libs.set_active(True)
+        self.hide_libs.connect("toggled", self.on_hide_libs)
+        card.pack_start(self.hide_libs, False, False, 0)
+        self.listbox.pack_start(card, False, False, 0)
+        tip = T.label("La Tienda usa las mismas fuentes y la misma orden de APT que una terminal; "
+                      "al quitar un paquete del sistema se te pedirá confirmación.", "tux-tiny", wrap=True, maxw=90)
+        self.listbox.pack_start(tip, False, False, 0)
+        self.listbox.show_all()
+        if self.index_n:
+            self._set_repo_count(self.index_n)
+        elif not os.path.exists(INDICE_PATH):
+            tok = self._repo_token
+
+            def worker():
+                r = T.run(["sh", "-c", "apt-cache pkgnames | wc -l"], 60)
+                n = (r.stdout or "").strip().split()[-1] if r.returncode == 0 and (r.stdout or "").strip() else ""
+                GLib.idle_add(self._repo_count_done, tok, n)
+            threading.Thread(target=worker, daemon=True).start()
+
+    def _repo_count_done(self, tok, n):
+        if tok != self._repo_token or self.cat != "repositorio":
+            return False
+        if n.isdigit():
+            self._set_repo_count(int(n))
+        else:
+            self.repo_count.set_text("Repositorio de paquetes de antiX y Debian (i386)")
+        return False
+
+    def on_hide_libs(self, _cb):
+        if self.cat == "buscar" and self._repo_txt:
+            self.do_search(self._repo_txt)
+
+    # ------------------------------------------------------------- filas
+    def add_row(self, pkg, name, desc, icon, cat=None, meta=None):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.get_style_context().add_class("tux-store-row")
+        row.pack_start(T.icon_image(icon, 32), False, False, 2)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        col.set_valign(Gtk.Align.CENTER)
+        col.pack_start(T.label(name, "tux-app-name"), False, False, 0)
+        dl = T.label(desc, "tux-app-desc", wrap=True, maxw=62)
+        col.pack_start(dl, False, False, 0)
+        if meta is None:
+            meta = "%s  ·  %s" % (cat.capitalize(), pkg) if cat else pkg
+        ml = T.label(meta, "tux-app-cat")
+        col.pack_start(ml, False, False, 0)
+        row.pack_start(col, True, True, 0)
+        btn = Gtk.Button()
+        btn.set_valign(Gtk.Align.CENTER)
+        btn.set_size_request(118, -1)
+        btn.connect("clicked", self.on_row_click, pkg)
+        row.pack_start(btn, False, False, 0)
+        self.listbox.pack_start(row, False, False, 0)
+        self.rows.append((pkg, btn, ml, meta))
+        return row
+
+    def fill_sizes(self):
+        """Pone el tamano instalado en la linea pequena de cada fila."""
+        pkgs = [r[0] for r in self.rows]
+        if not pkgs:
+            return
+        if _INDICE["lista"] is not None:
+            sizes = _INDICE["sizes"]
+            for pkg, _btn, ml, meta in self.rows:
+                kb = sizes.get(pkg, 0)
+                if kb:
+                    ml.set_text("%s  \u00b7  %s" % (meta, fmt_mb(kb / 1024.0)))
+            return
+        if os.path.exists(INDICE_PATH):
+            self._load_index()      # al terminar, _index_done vuelve a llamar a fill_sizes
+            return
+        tok = self._repo_token
+
+        def worker():
+            sizes = pkg_sizes(pkgs)
+            GLib.idle_add(self._sizes_done, tok, sizes)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _sizes_done(self, tok, sizes):
+        if tok != self._repo_token:
+            return False
+        for pkg, _btn, ml, meta in self.rows:
+            mb = sizes.get(pkg)
+            if mb:
+                ml.set_text("%s  ·  %s" % (meta, fmt_mb(mb)))
+        return False
+
+    def update_states(self):
+        for pkg, btn, _ml, _meta in self.rows:
+            inst = is_installed(pkg)
+            ctx = btn.get_style_context()
+            ctx.remove_class("tux-store-btn")
+            ctx.remove_class("tux-store-quitar")
+            if inst:
+                btn.set_label("Quitar")
+                ctx.add_class("tux-store-quitar")
+            else:
+                btn.set_label("Instalar")
+                ctx.add_class("tux-store-btn")
+            btn.set_sensitive(not self.busy)
+
+    # ------------------------------------------------------------- buscar
+    def on_search_changed(self, entry):
+        txt = entry.get_text().strip()
+        if not txt:
+            if self.cat == "buscar":
+                self.show_cat(self.prev_cat)
+            elif self.cat == "repositorio":
+                self.show_cat("repositorio")
+        else:
+            GLib.timeout_add(450, self._debounce_search, txt)
+
+    def _debounce_search(self, txt):
+        if self.search.get_text().strip() == txt:
+            self.do_search(txt)
+        return False
+
+    def on_search(self, entry):
+        txt = entry.get_text().strip()
+        if txt:
+            self.do_search(txt)
+
+    def do_search(self, txt):
+        self.cat = "buscar"
+        self._repo_txt = txt
+        self.set_nav("repositorio" if self.in_repo else None)
+        self.clear_rows()
+        q = txt.lower()
+        if self.in_repo:
+            self.title.set_text("Repositorio: %s" % txt)
+            self.sub.set_text("Resultados en todos los repositorios (i386)." if self.hide_libs.get_active()
+                              else "Resultados en todos los repositorios, incluidas librerias.")
+            self.repo_limit = 40
+            self.listbox.show_all()
+            self._start_repo_search(txt)
+            return
+        self.title.set_text("Buscar: %s" % txt)
+        self.sub.set_text("Resultados de la tienda y de los repositorios oficiales.")
+        local = []
+        for p, (name, desc, cat, icon, _lig) in CATALOG.items():
+            if q in name.lower() or q in desc.lower() or q in p.lower() or q in cat.lower():
+                local.append((p, name, desc, icon, cat))
+        for p, name, desc, icon, cat in sorted(local, key=lambda x: x[1].lower()):
+            self.add_row(p, name, desc, icon, cat)
+        self.listbox.show_all()
+        self.update_states()
+        self.fill_sizes()
+        self._start_repo_search(txt)
+
+    def _start_repo_search(self, txt):
+        self._repo_token += 1
+        tok = self._repo_token
+        limit = self.repo_limit if self.in_repo else 18
+        hide = self.hide_libs.get_active() if self.in_repo else True
+        only = self.in_repo
+        threading.Thread(target=self._repo_search, args=(txt, tok, only, limit, hide), daemon=True).start()
+
+    def _repo_search(self, txt, tok, only, limit, hide):
+        if os.path.exists(INDICE_PATH):
+            found, total = buscar_indice(txt, hide, limit)
+            found = [(p, d) for p, d in found if p not in CATALOG][:limit]
+            GLib.idle_add(self._repo_done, tok, found, txt, only, limit, total)
+            return
+        res = T.run(["apt-cache", "search", txt], 25)
+        found = []
+        for line in (res.stdout or "").splitlines():
+            if " - " not in line:
+                continue
+            pkg, desc = line.split(" - ", 1)
+            pkg = pkg.strip()
+            desc = desc.strip()
+            if not re.match(r"^[a-z0-9][a-z0-9+.\-]+$", pkg):
+                continue
+            if pkg in CATALOG:
+                continue
+            if hide and es_libreria(pkg):
+                continue
+            if only and not desc:
+                continue
+            found.append((pkg, desc))
+            if len(found) >= limit:
+                break
+        GLib.idle_add(self._repo_done, tok, found, txt, only, limit, len(found))
+
+    def _repo_done(self, tok, found, txt, only, limit, total=0):
+        if tok != self._repo_token:
+            return False
+        if not have_lists() and not os.path.exists(INDICE_PATH):
+            if only:
+                self.listbox.pack_start(T.label("No hay listas de paquetes. Pulsa «Actualizar» arriba "
+                                                "para descargarlas.", "tux-warn", wrap=True, maxw=80),
+                                        False, False, 10)
+                self.listbox.show_all()
+            return False
+        if only:
+            if not found:
+                self.listbox.pack_start(T.label("Sin resultados para «%s». Prueba con otra palabra o "
+                                                "desmarca «Ocultar librerías»." % txt, "tux-muted",
+                                                wrap=True, maxw=80), False, False, 10)
+                self.listbox.show_all()
+                return False
+            self.sub.set_text("Resultados en todos los repositorios (i386): %s encontrados." %
+                              format(max(total, len(found)), ",d").replace(",", "."))
+            for pkg, desc in found:
+                self.add_row(pkg, pkg, desc, icon_for(desc), meta="Repositorio")
+            if len(found) < total:
+                self._repo_more = T.button("Ver mas resultados (%s)" %
+                                           format(total - len(found), ",d").replace(",", "."),
+                                           icon="tux-buscar", onclick=lambda: self._more_repo(txt))
+                self.listbox.pack_start(self._repo_more, False, False, 4)
+            self.listbox.show_all()
+            self.update_states()
+            self.fill_sizes()
+            return False
+        if not found:
+            return False
+        sep = T.label("Mas resultados en los repositorios", "tux-app-cat")
+        self.listbox.pack_start(sep, False, False, 4)
+        for pkg, desc in found:
+            self.add_row(pkg, pkg, desc, icon_for(desc), meta="Repositorio")
+        self.listbox.show_all()
+        self.update_states()
+        self.fill_sizes()
+        return False
+
+    def _more_repo(self, txt):
+        self.repo_limit += 40
+        self.do_search(txt)
+
+    # ------------------------------------------------------------- acciones
+    def on_row_click(self, btn, pkg):
+        if self.busy:
+            return
+        if is_installed(pkg):
+            cmd = APT + ["remove", "--purge", pkg]
+            title = "Quitando %s" % pkg
+            verb = "quitado"
+            if pkg not in CATALOG:
+                self.confirmar_quitar(pkg, cmd, title, verb)
+                return
+            self.run_task(cmd, title, pkg, verb)
+        else:
+            cmd = APT + ["install", pkg]
+            self.run_task(cmd, "Instalando %s" % pkg, pkg, "instalado")
+
+    def confirmar_quitar(self, pkg, cmd, title, verb):
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
+                                buttons=Gtk.ButtonsType.NONE,
+                                text="¿Quitar «%s»?" % pkg)
+        dlg.format_secondary_text("Es un paquete del sistema, no del catálogo de la tienda. Si lo quitas, "
+                                  "pueden dejar de funcionar otros programas o el escritorio. "
+                                  "APT lo impedirá si es imprescindible.")
+        dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        dlg.add_button("Quitar", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.CANCEL)
+        resp = dlg.run()
+        dlg.destroy()
+        if resp == Gtk.ResponseType.OK:
+            self.run_task(cmd, title, pkg, verb)
+
+    def refresh_lists(self):
+        if self.busy:
+            return
+        cmd = ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "LANG=C",
+               "LC_ALL=C", "apt-get", "update"]
+        self.run_task(cmd, "Actualizando el catalogo de programas", None, None)
+
+    def run_task(self, cmd, title, pkg, verb):
+        self.busy = True
+        self.logbox.set_visible(True)
+        self.log.set_text("")
+        self.status.set_text(title + "...")
+        self.progress.set_fraction(0.0)
+        self.progress.pulse()
+        self.update_states()
+        for b in [self.b_refresh] + list(self.nav_buttons.values()):
+            b.set_sensitive(False)
+        threading.Thread(target=self._worker, args=(cmd, title, pkg, verb), daemon=True).start()
+
+    def _worker(self, cmd, title, pkg, verb):
+        lines = []
+        try:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, bufsize=1, env=ENV)
+            for line in p.stdout:
+                line = line.rstrip()
+                if not line:
+                    continue
+                lines.append(line)
+                GLib.idle_add(self._log_line, line, title)
+            rc = p.wait()
+        except Exception as exc:
+            lines.append(str(exc))
+            rc = 1
+        GLib.idle_add(self._done, rc, lines, title, pkg, verb)
+
+    def _log_line(self, line, title):
+        if self.busy:
+            self.progress.pulse()
+            self.status.set_text(title + "...  " + line[:110])
+            self.log.set_text(line[:200])
+        return False
+
+    def _done(self, rc, lines, title, pkg, verb):
+        self.busy = False
+        self.progress.set_fraction(0.0 if rc == 0 else 1.0)
+        for b in [self.b_refresh] + list(self.nav_buttons.values()):
+            b.set_sensitive(True)
+        name = CATALOG.get(pkg, (pkg,))[0] if pkg else None
+        if rc == 0:
+            self.status.set_text("Listo: %s" % title.lower() + ".")
+            if pkg and verb:
+                T.notify("Tienda Tux", "%s %s" % (name, verb), "tux-tienda")
+        else:
+            last = ""
+            for l in reversed(lines):
+                low = l.lower()
+                if any(w in low for w in ("e:", "error", "no se pudo", "unable", "failed", "no hay")):
+                    last = l
+                    break
+            if not last and lines:
+                last = lines[-1]
+            self.status.set_text("No se pudo terminar: %s" % title.lower() +
+                                 (("  (" + last[:140] + ")") if last else ""))
+            self.log.set_text(last[:200] if last else "")
+            if pkg:
+                T.notify("Tienda Tux", "No se pudo %s %s" % ("quitar" if verb == "quitado" else "instalar", name),
+                         "tux-tienda", "normal")
+        if pkg and self.cat == "instalados" and rc == 0 and verb == "quitado":
+            self.show_cat("instalados")
+        else:
+            self.update_states()
+        return False
+
+
+def main():
+    buscar = ""
+    repo = False
+    for arg in sys.argv[1:]:
+        if arg.startswith("--buscar="):
+            buscar = arg.split("=", 1)[1]
+        elif arg == "--repositorio":
+            repo = True
+    T.install_css(EXTRA_CSS)
+    win = Tienda(buscar, repo)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

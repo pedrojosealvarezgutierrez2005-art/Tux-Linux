@@ -1,0 +1,24 @@
+#!/bin/sh
+# Tux Linux 1.0 - aplica el Modo ligero (apaga/enciende conky y el dock oculto)
+CONF="$HOME/.config/tux/tux.conf"
+
+g() {
+	sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -1
+}
+
+LIGERO="$(g ligero)"
+if [ "$LIGERO" = "1" ]; then
+	pkill -x conky 2>/dev/null
+	pkill -f "tint2 -c /usr/share/tux/tint2/tux-dock" 2>/dev/null
+	exit 0
+fi
+
+pgrep -f "tint2 -c /usr/share/tux/tint2/tux-bar" >/dev/null 2>&1 || \
+	tint2 -c /usr/share/tux/tint2/tux-bar.tint2rc >/dev/null 2>&1 &
+if [ "$(g dock)" != "0" ] && ! pgrep -f "tint2 -c /usr/share/tux/tint2/tux-dock" >/dev/null 2>&1; then
+	tint2 -c /usr/share/tux/tint2/tux-dock.tint2rc >/dev/null 2>&1 &
+fi
+if [ "$(g conky)" != "0" ] && ! pgrep -x conky >/dev/null 2>&1; then
+	conky -c /usr/share/tux/conky/tux.conkyrc -d >/dev/null 2>&1 &
+fi
+exit 0

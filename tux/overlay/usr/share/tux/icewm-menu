@@ -1,0 +1,10 @@
+# Tux Linux 1.0 - menu del escritorio (clic derecho en el fondo)
+prog "Tux Menú" "tux" /usr/local/bin/tux-menu
+prog "Archivos" "tux-archivos" /usr/local/bin/tux-archivos
+prog "Navegador" "tux-navegador" /usr/local/bin/tux-navegador
+prog "Terminal" "tux-terminal" /usr/local/bin/tux-terminal
+separator
+prog "Centro Tux" "tux-centro" /usr/local/bin/tux-centro
+prog "Captura de pantalla" "tux-captura" /usr/local/bin/tux-captura
+separator
+prog "Apagar, reiniciar..." "tux-apagar" /usr/local/bin/tux-salir

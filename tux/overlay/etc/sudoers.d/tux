@@ -1,0 +1,2 @@
+# Tux Linux: el usuario de la sesion viva puede administrar sin contraseña
+tux ALL=(ALL) NOPASSWD: ALL

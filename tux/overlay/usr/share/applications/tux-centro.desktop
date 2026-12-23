@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Centro Tux
+Name[es]=Centro Tux
+Comment=Red, pantalla, sonido, energía, apariencia y Modo ligero
+Comment[es]=Red, pantalla, sonido, energía, apariencia y Modo ligero
+Exec=/usr/local/bin/tux-centro
+Icon=tux-centro
+Terminal=false
+Categories=Settings;
+StartupNotify=true

@@ -1,0 +1,609 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Asistente Tux: asistente ultra ligero para Tux Linux 1.0.
+
+Idea inspirada en los proyectos «Jarvis» libres (p. ej. theinizializer/Jarvis,
+MIT): chat de escritorio con herramientas y, si se quiere, una IA. Aqui esta
+escrito desde cero en Python + GTK 3 para gastar muy poca RAM y funcionar en
+un equipo de 1 GB y 32 bits:
+
+  * Motor local (predeterminado, sin red): abre programas, dice la hora, la
+    memoria, la bateria, la red, el disco; sube o baja el volumen; hace
+    capturas; calcula; guarda notas; pone temporizadores; activa el Modo
+    enfoque y busca o instala programas en la Tienda Tux.
+  * Motor con IA (opcional): API compatible con OpenAI (OpenAI, Groq,
+    OpenRouter, Gemini, ...) o modelo local con Ollama. Se configura en
+    Ajustes (la clave se guarda en ~/.config/tux/asistente.conf con permisos
+    600 y no sale del equipo salvo en la llamada a la API que elijas).
+
+Uso: tux-asistente                 abre la ventana
+     tux-asistente --prueba TEXTO  prueba el motor local sin ventana
+"""
+import configparser
+import json
+import os
+import re
+import sys
+import threading
+import time
+import unicodedata
+import urllib.request
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+CONF = os.path.join(T.CONF_DIR, "asistente.conf")
+NOTAS = os.path.join(T.CONF_DIR, "notas.txt")
+HISTORIAL = os.path.join(T.CONF_DIR, "asistente-historial.txt")
+
+EXTRA_CSS = b"""
+.tux-content { background-color: #132b2f; }
+.tux-page-title { font-size: 19px; font-weight: bold; color: #eaf4f4; }
+.tux-chat { background-color: #0b1c1f; color: #eaf4f4; font-size: 12px; border-radius: 12px; padding: 8px 10px; }
+.tux-chip { background-color: #203e42; border: 1px solid #2e5256; border-radius: 14px; padding: 4px 10px; color: #cee0e2; font-size: 11px; background-image: none; box-shadow: none; }
+.tux-chip:hover { background-color: #2e5256; color: #ffffff; }
+.tux-search { background-color: #203e42; border: 1px solid #2e5256; border-radius: 10px; padding: 6px 10px; }
+.tux-send { background-color: #189694; border: 1px solid #26c2ba; border-radius: 10px; padding: 6px 16px; color: #ffffff; font-weight: bold; background-image: none; box-shadow: none; }
+.tux-send:hover { background-color: #26c2ba; color: #0e2327; }
+.tux-badge-ia { background-color: #203e42; border-radius: 12px; padding: 2px 10px; color: #26c2ba; font-size: 10px; }
+"""
+
+
+# ------------------------------------------------------------------ ajustes IA
+def leer_cfg():
+    cp = configparser.RawConfigParser()
+    try:
+        cp.read(CONF, encoding="utf-8")
+    except Exception:
+        pass
+    d = {"proveedor": "ninguno", "url": "", "modelo": "", "clave": ""}
+    if cp.has_section("ia"):
+        for k in d:
+            v = cp.get("ia", k, fallback="")
+            if v:
+                d[k] = v.strip()
+    return d
+
+
+def guardar_cfg(d):
+    cp = configparser.RawConfigParser()
+    cp.add_section("ia")
+    for k in ("proveedor", "url", "modelo", "clave"):
+        cp.set("ia", k, (d.get(k) or "").strip())
+    try:
+        os.makedirs(T.CONF_DIR, exist_ok=True)
+        with open(CONF, "w", encoding="utf-8") as f:
+            cp.write(f)
+        os.chmod(CONF, 0o600)
+        return True
+    except OSError:
+        return False
+
+
+def estado_ia():
+    c = leer_cfg()
+    if c["proveedor"] == "api":
+        return "IA: API %s" % (c["modelo"] or "compatible OpenAI")
+    if c["proveedor"] == "ollama":
+        return "IA: Ollama local %s" % (c["modelo"] or "llama3.2:1b")
+    return "Motor local (sin IA)"
+
+
+def _norm(s):
+    s = unicodedata.normalize("NFD", s or "")
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return s.lower().strip()
+
+
+# ------------------------------------------------------------------ utilidades
+def _vol(delta=None, toggle=False):
+    if toggle:
+        r = T.run(["amixer", "-q", "sset", "Master", "toggle"], 5)
+    else:
+        r = T.run(["amixer", "-q", "sset", "Master", "%d%%%s" % (5, "+" if delta > 0 else "-")], 5)
+    if r.returncode != 0:
+        return None
+    out = T.out(["amixer", "sget", "Master"], 5)
+    m = re.search(r"\[(\d+)%\]", out)
+    return int(m.group(1)) if m else 0
+
+
+APPS = {
+    "navegador": "tux-navegador", "netsurf": "tux-navegador", "internet": "tux-navegador",
+    "archivos": "tux-archivos", "gestor de archivos": "tux-archivos", "carpetas": "tux-archivos",
+    "pcmanfm": "tux-archivos", "mis archivos": "tux-archivos",
+    "tienda": "tux-tienda", "tienda tux": "tux-tienda", "tienda de programas": "tux-tienda",
+    "terminal": "tux-terminal", "consola": "tux-terminal", "lxterminal": "tux-terminal",
+    "centro tux": "tux-centro", "centro": "tux-centro", "ajustes": "tux-centro",
+    "configuracion": "tux-centro", "panel de control": "tux-centro",
+    "calculadora": "galculator", "calculadora tux": "galculator",
+    "enlace": "tux-enlace", "tux enlace": "tux-enlace", "telefono": "tux-enlace",
+    "captura": "tux-captura", "captura de pantalla": "tux-captura",
+    "bienvenida": "tux-bienvenida", "notificaciones": "tux-notificaciones",
+}
+
+AYUDA = (
+    "Puedo hacer estas cosas sin internet:\n"
+    "  • «abre navegador», «abre archivos», «abre la tienda», «abre calculadora», «abre el terminal»\n"
+    "  • «hora», «fecha», «cuánta memoria», «batería», «mi ip», «disco», «procesador»\n"
+    "  • «sube el volumen», «baja el volumen», «silencia», «captura»\n"
+    "  • «cuánto es 12*8+5», «nota: llamar al fontanero», «mis notas»\n"
+    "  • «temporizador de 10 minutos», «modo enfoque»\n"
+    "  • «busca gimp en la tienda», «instala gimp»\n"
+    "Con IA (Ajustes) también respondo preguntas libres, redacto textos y explico cosas."
+)
+
+
+def _buscar_desktop(nombre):
+    """Busca una aplicacion instalada por su nombre en /usr/share/applications."""
+    try:
+        files = os.listdir("/usr/share/applications")
+    except OSError:
+        return None
+    for f in sorted(files):
+        if not f.endswith(".desktop"):
+            continue
+        try:
+            cp = configparser.RawConfigParser(strict=False)
+            cp.read(os.path.join("/usr/share/applications", f), encoding="utf-8")
+            if not cp.has_section("Desktop Entry"):
+                continue
+            d = cp["Desktop Entry"]
+            if d.get("NoDisplay", "").lower() == "true" or d.get("Hidden", "").lower() == "true":
+                continue
+            nm = _norm(d.get("Name[es]") or d.get("Name") or "")
+            if not nm:
+                continue
+            if nm == nombre or nombre in nm.split() or nm.startswith(nombre):
+                ex = d.get("Exec", "")
+                for tok in ("%U", "%u", "%F", "%f", "%i", "%c", "%k"):
+                    ex = ex.replace(tok, "")
+                ex = ex.strip()
+                if ex:
+                    return ex
+        except Exception:
+            continue
+    return None
+
+
+def _abrir(nombre):
+    nombre = nombre.strip().strip(".").strip()
+    if not nombre:
+        return "¿Qué quieres que abra?"
+    destino = APPS.get(nombre)
+    if destino:
+        T.spawn(destino)
+        return "He abierto %s." % nombre
+    ex = _buscar_desktop(_norm(nombre))
+    if ex:
+        T.spawn(ex)
+        return "He abierto %s." % nombre
+    # ¿Es el nombre de un programa de la tienda?
+    if T.run(["apt-cache", "show", "--no-all-versions", nombre], 5).returncode == 0:
+        return ("«%s» no está instalado. Para instalarlo, usa la Tienda Tux: «instala %s»." % (nombre, nombre))
+    return "No encuentro «%s». Prueba con «abre navegador», «abre archivos», «abre la tienda»..." % nombre
+
+
+def _calc(expr):
+    e = expr.strip().replace(",", ".").replace("x", "*").replace("×", "*").replace("÷", "/")
+    if not re.match(r"^[\d\s\.\+\-\*/\(\)]+$", e):
+        return None
+    try:
+        v = eval(e, {"__builtins__": {}}, {})  # expresion validada: solo numeros y operadores
+        if isinstance(v, float):
+            v = round(v, 6)
+            if v == int(v):
+                v = int(v)
+        return "%s = %s" % (e, v)
+    except Exception:
+        return None
+
+
+def _contexto():
+    total, used = T.mem_mb()
+    ips = T.ipv4_list()
+    bat = T.battery()
+    ctx = ["Datos del equipo ahora mismo: %s de %s a las %s; memoria %.0f MB usadas de %.0f MB;" %
+           (time.strftime("%A %d/%m/%Y"), time.strftime("%H:%M"), time.strftime("%H:%M"), used, total)]
+    if ips:
+        ctx.append("red: " + ", ".join("%s %s" % (i, a) for i, a in ips) + ";")
+    if bat:
+        ctx.append("bateria %d %%%s;" % (bat[0], bat[1]))
+    ctx.append("sistema: Tux Linux 1.0 (i386, IceWM, sin systemd).")
+    return " ".join(ctx)
+
+
+# ------------------------------------------------------------------ motor local
+def resolver(texto):
+    """Intenta resolver la peticion sin IA. Devuelve texto o None."""
+    raw = (texto or "").strip()
+    q = _norm(raw)
+    if not q:
+        return None
+
+    # saludos y ayuda
+    if q in ("hola", "buenas", "hey", "hey tux", "hola tux", "buenos dias", "buenas tardes", "buenas noches"):
+        return "Hola, soy Tux Asistente. Escribe «ayuda» para ver lo que sé hacer."
+    if q in ("ayuda", "que sabes hacer", "que puedes hacer", "ayuda?", "comandos", "help"):
+        return AYUDA
+    if re.match(r"^(quien eres|que eres|como te llamas)\b", q):
+        return ("Soy Tux Asistente, el asistente de Tux Linux 1.0. Funciono sin internet con ordenes "
+                "locales y, si lo configuras en Ajustes, con una API de IA o un modelo local (Ollama).")
+
+    # hora y fecha
+    if re.search(r"\b(que hora|hora es|la hora|dime la hora)\b", q) or q == "hora":
+        return "Son las %s." % time.strftime("%H:%M")
+    if re.search(r"\b(que dia|fecha|hoy)\b", q) and ("fecha" in q or "dia" in q or "hoy" in q):
+        dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+        meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                 "septiembre", "octubre", "noviembre", "diciembre"]
+        t = time.localtime()
+        return "Hoy es %s, %d de %s de %d." % (dias[t.tm_wday], t.tm_mday, meses[t.tm_mon - 1], t.tm_year)
+
+    # sistema
+    if re.search(r"\b(memoria|ram)\b", q):
+        total, used = T.mem_mb()
+        return "Memoria: %.0f MB usados de %.0f MB (%.0f MB libres)." % (used, total, max(total - used, 0))
+    if "bateria" in q or "carga" in q:
+        bat = T.battery()
+        if not bat:
+            return "No detecto batería. Este equipo va con corriente (o soy una máquina virtual)."
+        est = {"Charging": "cargando", "Discharging": "descargando", "Full": "carga completa"}.get(bat[1], bat[1])
+        return "Batería al %d %% (%s)." % (bat[0], est)
+    if re.search(r"\b(ip|red|wifi|wi-fi|conexion)\b", q):
+        ips = T.ipv4_list()
+        if not ips:
+            return "No tengo ninguna dirección de red ahora mismo. Revisa la Wi-Fi en Centro Tux → Red."
+        return "Red: " + ", ".join("%s con IP %s" % (i, a) for i, a in ips) + "."
+    if re.search(r"\b(disco|almacenamiento|espacio|dd libre|libre)\b", q):
+        try:
+            st = os.statvfs("/")
+            libre = st.f_bavail * st.f_frsize / (1024.0 ** 3)
+            total = st.f_blocks * st.f_frsize / (1024.0 ** 3)
+            return "Disco: %.1f GB libres de %.1f GB." % (libre, total)
+        except OSError:
+            return None
+    if re.search(r"\b(procesador|cpu)\b", q):
+        return "Procesador: %s. Uso ahora: %s." % (T.cpu_model(), T.out(["sh", "-c", "cut -d' ' -f1 /proc/loadavg"], 4) or "0")
+
+    # volumen
+    if re.search(r"\b(sube|sube el|mas|aumenta)\b.*\bvolumen\b", q) or q in ("sube el volumen", "mas volumen"):
+        v = _vol(+1)
+        return "Volumen al %d %%." % v if v is not None else "No encuentro tarjeta de sonido (amixer)."
+    if re.search(r"\b(baja|baja el|menos|reduce)\b.*\bvolumen\b", q) or q in ("baja el volumen", "menos volumen"):
+        v = _vol(-1)
+        return "Volumen al %d %%." % v if v is not None else "No encuentro tarjeta de sonido (amixer)."
+    if q in ("silencia", "silencio", "mute", "quita el sonido"):
+        v = _vol(toggle=True)
+        return "Hecho (volumen al %d %%)." % v if v is not None else "No encuentro tarjeta de sonido (amixer)."
+
+    # acciones
+    if "enfoque" in q:
+        T.spawn("/usr/local/bin/tux-enfoque")
+        return "Cambio el Modo enfoque (oculta o muestra la barra y los widgets)."
+    if re.search(r"\b(captura|pantallazo|screenshot)\b", q):
+        T.spawn("/usr/local/bin/tux-captura")
+        return "Captura hecha. Está en tu carpeta Imágenes."
+    if "apaga" in q or "apagar el equipo" in q:
+        return "Para apagar usa el botón rojo de la barra o Ctrl+Alt+L; así se cierran bien los programas."
+    if "reinicia" in q and "equipo" in q:
+        return "Para reiniciar, abre Tux Salir (Ctrl+Alt+L) y pulsa Reiniciar."
+
+    # abrir programas
+    m = re.match(r"^(abre|abrir|lanza|inicia|ejecuta)\s+(.+)$", q)
+    if m:
+        return _abrir(m.group(2))
+
+    # tienda
+    m = re.search(r"^(?:busca|buscar)\s+(.+?)\s+en\s+(?:la\s+)?(?:tienda|repositorio)", q)
+    if not m and ("tienda" in q or "repositorio" in q):
+        m = re.match(r"^(?:busca|buscar)\s+(.+)$", q)
+    if m:
+        term = m.group(1).strip()
+        T.spawn(["/usr/local/bin/tux-tienda", "--buscar=" + term])
+        return "Abro la Tienda Tux con «%s». Busca el que quieras y pulsa Instalar." % term
+    m = re.match(r"^(instala|instalar)\s+(.+)$", q)
+    if m:
+        term = m.group(2).strip()
+        T.spawn(["/usr/local/bin/tux-tienda", "--buscar=" + term])
+        return ("Abro la Tienda Tux con «%s». Por seguridad no instalo nada sin que lo confirmes: "
+                "pulsa Instalar en la tienda." % term)
+
+    # calculadora
+    m = re.match(r"^(?:cuanto es|cuanto vale|calcula|calcular)\s+(.+)$", q)
+    if m:
+        r = _calc(m.group(1))
+        if r:
+            return r
+    if re.match(r"^[\d\s\.\+\-\*/\(\)]+$", q) and re.search(r"[\+\-\*/]", q):
+        r = _calc(q)
+        if r:
+            return r
+
+    # notas
+    m = re.match(r"^(nota|apunta|apuntar|recuerda)\s*:?\s+(.+)$", raw, re.I)
+    if m and not q.startswith("recuerdame"):
+        try:
+            os.makedirs(T.CONF_DIR, exist_ok=True)
+            with open(NOTAS, "a", encoding="utf-8") as f:
+                f.write("[%s] %s\n" % (time.strftime("%d/%m/%Y %H:%M"), m.group(2).strip()))
+            return "Apuntado en tus notas."
+        except OSError:
+            return "No pude guardar la nota."
+    if re.search(r"\b(mis notas|lee mis notas|ver notas|que notas)\b", q):
+        txt = T.read(NOTAS).strip()
+        if not txt:
+            return "No tienes notas todavía. Di «nota: ...» y la guardo."
+        lineas = txt.splitlines()[-8:]
+        return "Tus últimas notas:\n" + "\n".join("  " + l for l in lineas)
+
+    # temporizador
+    m = re.search(r"(?:temporizador|recordarme|recuerdame|avisame|avísame|alarma)\D*(\d+)\s*(minutos?|mins?|horas?|segundos?|segs?|s\b)", q)
+    if m:
+        n = int(m.group(1))
+        u = m.group(2)
+        seg = n * (3600 if u.startswith("h") else 60 if u.startswith("m") else 1)
+        if seg < 1 or seg > 86400:
+            return "Puedo poner temporizadores de entre 1 segundo y 24 horas."
+        txt = "Temporizador terminado" if u.startswith(("s", "m", "h")) else "Recordatorio"
+        T.spawn(["sh", "-c", "sleep %d; notify-send -a 'Asistente Tux' -i tux-asistente '%s' '%s'" %
+                 (seg, txt, "Han pasado %d %s" % (n, u))])
+        return "Temporizador puesto: te aviso en %d %s." % (n, u)
+
+    # IA si esta configurada
+    return None
+
+
+# ------------------------------------------------------------------ motor IA
+def ia_chat(texto, historial):
+    """Devuelve (ok, texto)."""
+    c = leer_cfg()
+    prov = c["proveedor"]
+    if prov not in ("api", "ollama"):
+        return False, ("No tengo IA configurada. Escribe «ayuda» para ver lo que sé hacer sin IA, "
+                       "o abre Ajustes y pon una API o un modelo local (Ollama).")
+    sysmsg = ("Eres Tux Asistente, el asistente de Tux Linux 1.0 en un portatil pequeno (1 GB de RAM). "
+              "Responde en espanol, claro y muy breve: 2 o 4 frases. No tienes control del sistema por esta via. "
+              + _contexto())
+    msgs = [{"role": "system", "content": sysmsg}] + historial[-6:] + [{"role": "user", "content": texto}]
+    try:
+        if prov == "api":
+            url = (c["url"] or "https://api.openai.com/v1").rstrip("/")
+            ep = url if url.endswith("/chat/completions") else url + "/chat/completions"
+            headers = {"Content-Type": "application/json"}
+            if c["clave"]:
+                headers["Authorization"] = "Bearer " + c["clave"]
+            data = json.dumps({"model": c["modelo"] or "gpt-4o-mini", "messages": msgs,
+                               "temperature": 0.4, "max_tokens": 400}).encode("utf-8")
+            req = urllib.request.Request(ep, data=data, headers=headers)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                j = json.loads(r.read().decode("utf-8", "replace"))
+            return True, (j["choices"][0]["message"]["content"] or "").strip()
+        url = (c["url"] or "http://127.0.0.1:11434").rstrip("/")
+        ep = url if url.endswith("/api/chat") else url + "/api/chat"
+        data = json.dumps({"model": c["modelo"] or "llama3.2:1b", "messages": msgs, "stream": False,
+                           "options": {"num_predict": 300}}).encode("utf-8")
+        req = urllib.request.Request(ep, data=data, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+        return True, (j.get("message", {}).get("content") or "").strip()
+    except Exception as exc:
+        return False, ("No pude conectar con la IA (%s). Revisa la URL, el modelo, la clave o la red en Ajustes."
+                       % str(exc)[:90])
+
+
+# ------------------------------------------------------------------ interfaz
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--prueba":
+        txt = " ".join(sys.argv[2:])
+        r = resolver(txt)
+        if r is None:
+            print("(sin regla local; IA: %s)" % estado_ia())
+        else:
+            print(r)
+        return
+
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    T.install_css(EXTRA_CSS)
+
+    class Asistente(Gtk.Window):
+        def __init__(self):
+            Gtk.Window.__init__(self, title="Asistente Tux")
+            self.set_default_size(760, 560)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.connect("destroy", Gtk.main_quit)
+            self.historial = []
+            self.pensando = False
+
+            root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            root.set_border_width(12)
+            root.get_style_context().add_class("tux-content")
+            self.add(root)
+
+            head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            head.pack_start(T.icon_image("tux-asistente", 36), False, False, 0)
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            col.pack_start(T.label("Asistente Tux", "tux-page-title"), False, False, 0)
+            self.mode = T.label("", "tux-muted")
+            col.pack_start(self.mode, False, False, 0)
+            head.pack_start(col, True, True, 0)
+            self.b_ajustes = T.button("Ajustes", icon="tux-ajustes", onclick=self.ajustes)
+            head.pack_start(self.b_ajustes, False, False, 0)
+            root.pack_start(head, False, False, 0)
+
+            sw = Gtk.ScrolledWindow()
+            sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            sw.set_shadow_type(Gtk.ShadowType.NONE)
+            self.view = Gtk.TextView()
+            self.view.set_editable(False)
+            self.view.set_cursor_visible(False)
+            self.view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.view.set_left_margin(8)
+            self.view.set_right_margin(8)
+            self.view.set_top_margin(6)
+            self.view.set_bottom_margin(6)
+            self.view.get_style_context().add_class("tux-chat")
+            self.buf = self.view.get_buffer()
+            self.buf.create_tag("user", foreground="#7fe0d8", weight=700)
+            self.buf.create_tag("bot", foreground="#eaf4f4")
+            self.buf.create_tag("small", foreground="#98b6ba", size_points=9)
+            sw.add(self.view)
+            root.pack_start(sw, True, True, 0)
+
+            chips = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            for txt in ("Ayuda", "Memoria", "Red", "Abre la tienda", "Captura", "Hora"):
+                b = Gtk.Button(label=txt)
+                b.get_style_context().add_class("tux-chip")
+                b.connect("clicked", lambda _w, t=txt: self.preguntar(t))
+                chips.pack_start(b, False, False, 0)
+            root.pack_start(chips, False, False, 0)
+
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            self.entry = Gtk.Entry()
+            self.entry.set_placeholder_text("Escribe una orden o una pregunta…")
+            self.entry.get_style_context().add_class("tux-search")
+            self.entry.connect("activate", self.on_send)
+            row.pack_start(self.entry, True, True, 0)
+            self.b_send = Gtk.Button(label="Enviar")
+            self.b_send.get_style_context().add_class("tux-send")
+            self.b_send.connect("clicked", self.on_send)
+            row.pack_start(self.b_send, False, False, 0)
+            root.pack_start(row, False, False, 0)
+
+            self.actualizar_modo()
+            self.escribir("bot", "Hola, soy Tux Asistente. Escribe «ayuda» o pulsa una tecla rápida.")
+            self.escribir("small", "Atajo: Ctrl+Alt+J para abrirme cuando quieras.")
+            self.connect("key-press-event", self.on_key)
+            self.entry.grab_focus()
+
+        def on_key(self, _w, ev):
+            if ev.keyval == Gdk.KEY_Escape:
+                self.close()
+                return True
+            return False
+
+        def actualizar_modo(self):
+            self.mode.set_text("● " + estado_ia())
+
+        def escribir(self, tag, texto):
+            end = self.buf.get_end_iter()
+            self.buf.insert_with_tags_by_name(end, texto + "\n", tag)
+            m = self.buf.create_mark(None, self.buf.get_end_iter(), False)
+            self.view.scroll_mark_onscreen(m)
+
+        def on_send(self, _w=None):
+            txt = self.entry.get_text().strip()
+            if txt:
+                self.entry.set_text("")
+                self.preguntar(txt)
+
+        def preguntar(self, txt):
+            if self.pensando:
+                return
+            self.escribir("user", "Tú: " + txt)
+            resp = resolver(txt)
+            if resp is not None:
+                self.escribir("bot", "Tux: " + resp)
+                return
+            cfg = leer_cfg()
+            if cfg["proveedor"] not in ("api", "ollama"):
+                self.escribir("bot", "Tux: No sé responder a eso sin IA. Escribe «ayuda» para ver mis órdenes, "
+                                     "o pulsa Ajustes y pon una API o un modelo local (Ollama).")
+                return
+            self.pensando = True
+            self.b_send.set_sensitive(False)
+            self.entry.set_sensitive(False)
+            self.escribir("small", "Consultando la IA…")
+            h = list(self.historial)
+
+            def worker():
+                ok, r = ia_chat(txt, h)
+                GLib.idle_add(self._ia_done, txt, ok, r)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _ia_done(self, txt, ok, r):
+            self.pensando = False
+            self.b_send.set_sensitive(True)
+            self.entry.set_sensitive(True)
+            self.entry.grab_focus()
+            self.escribir("bot", "Tux: " + (r or "(respuesta vacía)"))
+            if ok:
+                self.historial.append({"role": "user", "content": txt})
+                self.historial.append({"role": "assistant", "content": r})
+            return False
+
+        def ajustes(self):
+            c = leer_cfg()
+            dlg = Gtk.Dialog(title="Ajustes de la IA", transient_for=self, modal=True)
+            dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+            dlg.add_button("Guardar", Gtk.ResponseType.OK)
+            dlg.set_default_size(520, -1)
+            box = dlg.get_content_area()
+            box.set_border_width(14)
+            box.set_spacing(8)
+
+            box.pack_start(T.label("Motor de IA", "tux-h2"), False, False, 0)
+            box.pack_start(T.label("Sin IA, el asistente solo usa órdenes locales (no gasta red ni memoria). "
+                                   "Con «API» usa un servicio compatible con OpenAI (OpenAI, Groq, OpenRouter, "
+                                   "Gemini...). Con «Ollama» usa un modelo local en tu equipo o en la red.",
+                                   "tux-muted", wrap=True, maxw=70), False, False, 0)
+            combo = Gtk.ComboBoxText()
+            opts = [("ninguno", "Sin IA (solo órdenes locales)"),
+                    ("api", "API compatible con OpenAI"),
+                    ("ollama", "Ollama (modelo local)")]
+            for k, n in opts:
+                combo.append(k, n)
+            combo.set_active_id(c["proveedor"] if c["proveedor"] in ("ninguno", "api", "ollama") else "ninguno")
+            box.pack_start(combo, False, False, 0)
+
+            grid = Gtk.Grid(column_spacing=10, row_spacing=8)
+            e_url = Gtk.Entry()
+            e_url.set_placeholder_text("https://api.openai.com/v1  ó  http://127.0.0.1:11434")
+            e_url.set_text(c["url"])
+            e_mod = Gtk.Entry()
+            e_mod.set_placeholder_text("gpt-4o-mini  ó  llama3.2:1b")
+            e_mod.set_text(c["modelo"])
+            e_key = Gtk.Entry()
+            e_key.set_visibility(False)
+            e_key.set_placeholder_text("sk-… (solo para API; se guarda en este equipo)")
+            e_key.set_text(c["clave"])
+            for i, (lb, w) in enumerate((("Dirección (URL)", e_url), ("Modelo", e_mod), ("Clave API", e_key))):
+                l = T.label(lb, "tux-muted")
+                l.set_size_request(120, -1)
+                grid.attach(l, 0, i, 1, 1)
+                w.set_hexpand(True)
+                grid.attach(w, 1, i, 1, 1)
+            box.pack_start(grid, False, False, 0)
+            box.pack_start(T.label("Ejemplos: API → URL https://api.openai.com/v1 con modelo gpt-4o-mini (o "
+                                   "https://openrouter.ai/api/v1 con un modelo :free). Ollama → URL "
+                                   "http://127.0.0.1:11434 con modelo llama3.2:1b; si el modelo está en otro "
+                                   "equipo de la red, pon su IP (http://192.168.1.50:11434).",
+                                   "tux-tiny", wrap=True, maxw=70), False, False, 0)
+
+            def on_combo(_w):
+                prov = combo.get_active_id()
+                if prov == "api" and not e_url.get_text().strip():
+                    e_url.set_text("https://api.openai.com/v1")
+                if prov == "ollama" and not e_url.get_text().strip():
+                    e_url.set_text("http://127.0.0.1:11434")
+            combo.connect("changed", on_combo)
+
+            dlg.show_all()
+            resp = dlg.run()
+            if resp == Gtk.ResponseType.OK:
+                guardar_cfg({"proveedor": combo.get_active_id() or "ninguno", "url": e_url.get_text(),
+                             "modelo": e_mod.get_text(), "clave": e_key.get_text()})
+                self.actualizar_modo()
+                self.escribir("small", "Ajustes guardados: %s." % estado_ia())
+            dlg.destroy()
+
+    win = Asistente()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

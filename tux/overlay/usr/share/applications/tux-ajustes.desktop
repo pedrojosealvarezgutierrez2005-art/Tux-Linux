@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ajustes
+Name[es]=Ajustes
+Comment=Ajustes del sistema (Centro Tux)
+Comment[es]=Ajustes del sistema (Centro Tux)
+Exec=/usr/local/bin/tux-centro
+Icon=tux-ajustes
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=true

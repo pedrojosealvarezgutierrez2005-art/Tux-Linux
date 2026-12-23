@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Tux Linux
+Name[es]=Tux Linux
+Comment=Escritorio ligero de Tux Linux 1.0
+Exec=/usr/local/bin/tux-xinit
+TryExec=icewm
+Type=Application
+DesktopNames=TUX
