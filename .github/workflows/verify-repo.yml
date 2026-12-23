@@ -21,9 +21,9 @@ jobs:
           set -e
           cd docs
           dpkg-scanpackages --arch i386 pool /dev/null > /tmp/Packages.new 2>/dev/null
-          if ! diff -q main/binary-i386/Packages /tmp/Packages.new; then
+          if ! diff -q dists/stable/main/binary-i386/Packages /tmp/Packages.new; then
             echo "Packages index is out of date. Regenerate with dpkg-scanpackages."
-            diff main/binary-i386/Packages /tmp/Packages.new || true
+            diff dists/stable/main/binary-i386/Packages /tmp/Packages.new || true
             exit 1
           fi
           echo "Packages index OK"

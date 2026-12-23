@@ -1,12 +1,12 @@
 Package: tux-linux
-Version: 1.0-1
+Version: 1.0-2
 Architecture: all
 Maintainer: Pedro Jose Alvarez <pedrojosealvarezgutierrez2005-art@users.noreply.github.com>
-Filename: pool/main/t/tux-linux/tux-linux_1.0-1_all.deb
-Size: 4359662
-MD5sum: d0a8bde32dd9c009cd52605a8ad2eb55
-SHA1: ee650632655f8c97a08d16aed8958a1c9a5fe2a0
-SHA256: e368359b9008f2e672e97935afa4bcd72098da26ac1370a9f90d2d649e8f5d34
+Filename: pool/main/t/tux-linux/tux-linux_1.0-2_all.deb
+Size: 4372252
+MD5sum: 4249965e3c40725d34b2ef4e52f1479a
+SHA1: 027c1f428153e6c165e369c8694c5641b7539748
+SHA256: 1e2313b9bb36d0d307551a589c15a023d747ee35ae2d93ae17b31a08db8954f3
 Section: misc
 Priority: optional
 Description: Tux Linux overlay files (scripts, menu, config)
