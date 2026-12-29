@@ -7,8 +7,8 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 El ISO esta en la seccion Releases.
 
-- MD5: 944f360b1e9b69465bf8aaf3f5a5f352
-- SHA-256: 237ca85d6f82134e1a636a0b16069ad8f2cae5cf395ce777a5139d6e839f1bf7
+- MD5: 1065fd4314f5e0ead1acafbe06bc329a
+- SHA-256: 91adfaa3366be370add81c8977a5d453237ebe871ffd964aa61c0a09acbe9a62
 - Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
 
 ## Como se construyo la ISO
@@ -26,7 +26,9 @@ Pasos principales del script:
 3b. Se instala Wine 10.0 (wine, wine32, libwine, fonts-wine y dependencias
    i386) con tools/tux-wine.py, con el lanzador tux-exe y la asociacion de
    .exe/.msi/.bat/.com con Wine. Si falta /tmp/antix/apt/wine-debs, el ISO
-   sale sin Wine.
+   sale sin Wine. El mismo script recorta Wine: quita Direct3D/DirectDraw y
+   d3dx*, mshtml, winedbg, winemenubuilder y programas de ejemplo (86
+   ficheros, 163 MB menos).
 4. Se configuran servicios runit (ConnMan en lugar de dhcpcd, zRAM con lz4 y
    seatd; seatd es necesario para que Xorg tenga teclado, raton y consola).
 5. Se recortan idiomas a solo espanol e ingles (locale, man, help).
@@ -51,22 +53,40 @@ El menu de arranque tiene cuatro opciones:
   contrasena live) para diagnosticos.
 - Comprobar la memoria (memtest).
 
-## Revision 2026-12-29: Wine (programas .exe)
+## Revision 2026-12-29: Wine ligero (programas .exe)
 
 - Wine 10.0 de serie (32 bits): programas de Windows de 32 bits. Doble clic en
   un .exe (o .msi, .bat, .com, .scr) desde Archivos lo abre con Wine; tambien
   `tux-exe programa.exe`, `tux-exe --config` (winecfg) y `tux-exe --carpeta`
   (unidad C: de Wine).
-- La primera vez crea ~/.wine (1-3 minutos en el Atom N270; avisa con una
+- Wine recortado para 32 bits y 1 GB de RAM: se quitaron 86 ficheros (163 MB):
+  Direct3D/DirectDraw y d3dx* (juegos 3D), mshtml.dll (motor HTML, necesitaria
+  Gecko), winedbg (depurador), winemenubuilder (accesos en el menu) y
+  programas de ejemplo (wordpad, winemine, winefile, taskmgr...). Wine pasa de
+  ~600 MB a ~450 MB instalado; el ISO baja de 966 MB a 916 MB.
+- `tux-exe` en modo ligero: desactiva Mono, Gecko, winemenubuilder y winedbg
+  (`WINEDLLOVERRIDES=mscoree,mshtml,winemenubuilder.exe=d,winedbg.exe=d`).
+- La primera vez Wine crea ~/.wine (1-3 minutos en el Atom N270; avisa con una
   notificacion) y no pregunta por Mono ni Gecko. En QEMU (1024 MB) probado con
-  notepad.exe: abre el Bloc de notas en espanol. Durante la creacion de ~/.wine
-  la RAM llega a ~860 MB de 1024 y se usa el zram.
+  notepad.exe: abre el Bloc de notas en espanol; ~/.wine ocupa 471 MB. Al
+  crearlo la RAM llega a ~600-700 MB y se usa el zram; la segunda vez abre
+  sin repetir la preparacion.
 - Limites: no funcionan programas de 64 bits (sistema de 32 bits), ni los que
-  piden .NET moderno, ni juegos 3D pesados; con 1 GB de RAM los programas
-  grandes van lentos.
-- El ISO pasa de 755 MB a 966 MB (Wine ocupa ~650 MB instalado).
-- Paquete tux-linux 1.0-3 en el repo apt (lleva tux-exe, tux-exe.desktop,
-  mimeapps.list e indice de la Tienda regenerado con 70 776 paquetes).
+  piden .NET moderno, ni juegos 3D (se quito Direct3D); con 1 GB de RAM los
+  programas grandes van lentos.
+- Paquete tux-linux 1.0-4 en el repo apt (lleva el nuevo tux-exe,
+  tux-exe.desktop, mimeapps.list e indice de la Tienda).
+
+### APK y apps de movil
+
+No se pueden abrir APK en Tux Linux 1.0, y no se ha creado un motor para
+ello. El equipo (i386, 1 GB de RAM) no cumple los requisitos de los motores
+que existen: Waydroid (contenedor Android, no emulador) necesita Wayland,
+soporte binder en el kernel (este kernel no lleva Android: CONFIG_ANDROID no
+esta activado), imagenes de ~900 MB y 2-4 GB de RAM. Escribir un motor propio
+de Android (ART, binder, SurfaceFlinger...) es un proyecto de anos y no
+cabria en 1 GB. En este equipo los programas de Windows de 32 bits se abren
+con Wine.
 
 ## Revision 2026-12-23
 
@@ -89,7 +109,7 @@ Aplicaciones Tux: Calculadora, Tienda (70 776 paquetes), Asistente, Tux Enlace,
 Centro de control, Terminal, Captura de pantalla, Navegador (NetSurf),
 Administrador de archivos, Bienvenida.
 
-Windows: Wine 10.0 (32 bits) con el lanzador tux-exe para programas .exe.
+Windows: Wine 10.0 (32 bits, recortado: sin Direct3D ni juegos 3D) con el lanzador tux-exe para programas .exe.
 
 Sistema: ConnMan (red), zRAM (swap comprimido), sudo, bash, python3, apt.
 
@@ -106,7 +126,7 @@ Medido en QEMU con 1024 MB de RAM:
 | Tux Linux 1.0 (con Conky) | ~222 MB |
 | Tux Linux 1.0 (Conky apagado) | ~219 MB |
 
-CPU objetivo: Intel Atom N270 (32 bits). ISO final: 966 MB.
+CPU objetivo: Intel Atom N270 (32 bits). ISO final: 916 MB.
 
 ![Escritorio de Tux Linux](screenshots/escritorio.png)
 
@@ -115,23 +135,32 @@ CPU objetivo: Intel Atom N270 (32 bits). ISO final: 966 MB.
 ## Programas de Windows (.exe)
 
 Tux Linux trae Wine 10.0 (wine, wine32, libwine, fonts-wine) para ejecutar
-programas de Windows de 32 bits.
+programas de Windows de 32 bits. Va recortado en modo ligero: sin Direct3D ni
+juegos 3D, sin motor HTML (mshtml), sin depurador ni programas de ejemplo.
 
 - Doble clic en un .exe desde Archivos (o boton derecho > Abrir con Wine).
   Tambien .msi, .bat, .com y .scr.
 - En la terminal: `tux-exe programa.exe`, `wine programa.exe`,
   `tux-exe --config` (winecfg) y `tux-exe --carpeta` (unidad C:).
-- La primera vez crea ~/.wine (1-3 minutos en un Atom N270). No pide Mono ni
-  Gecko, asi que no necesita Internet para empezar.
+- La primera vez crea ~/.wine (471 MB, 1-3 minutos en un Atom N270). No pide
+  Mono ni Gecko, asi que no necesita Internet para empezar.
 - No funcionan programas de 64 bits, ni los que piden .NET moderno, ni juegos
-  3D pesados. Con 1 GB de RAM los programas grandes van lentos.
+  3D. Con 1 GB de RAM los programas grandes van lentos.
+
+## APK y apps de movil
+
+No: Tux Linux 1.0 no abre APK ni apps de Android. No hay motor propio porque
+no es viable en este equipo. Waydroid (contenedor, no emulador) pide Wayland,
+kernel con binder, imagenes de ~900 MB y 2-4 GB de RAM; el kernel de Tux no
+lleva Android y el Aspire One tiene 1 GB. Hacer un motor nuevo de Android
+(ART, binder, graficos...) es un proyecto de anos.
 
 ## Actualizaciones
 
 Tux Linux incluye un repositorio apt propio (GitHub Pages).
 
 - URL del repo apt: https://pedrojosealvarezgutierrez2005-art.github.io/Tux-Linux
-- Paquete: tux-linux (contiene los scripts y configuracion de Tux).
+- Paquete: tux-linux 1.0-4 (contiene los scripts y configuracion de Tux).
 
 Para actualizar:
 

@@ -22,9 +22,55 @@ import tempfile
 
 # Aplicaciones que el postinst de wine enlaza en /usr/bin (slaves de la
 # alternativa "wine"): /usr/bin/<app> -> /usr/bin/<app>-stable.
-APPS = """wineserver msiexec regedit winecfg winedbg wineboot winefile winepath
-regsvr32 wineconsole wmc wrc widl winecpp winegcc wineg++ winedump winebuild
-winemaker""".split()
+APPS = """wineserver msiexec regedit winecfg wineboot winepath
+regsvr32 wineconsole""".split()
+
+# Recorte de Wine para que ocupe lo menos posible en un equipo de 1 GB:
+# - Direct3D/DirectDraw y d3dx*: juegos 3D (en un Atom con 1 GB no van);
+# - mshtml.dll: motor HTML de Wine, que necesita Gecko (no se instala);
+# - winedbg: depurador; winemenubuilder: crea accesos en el menu;
+# - programas de ejemplo o poco utiles (wordpad, winemine, winefile...).
+DLL_3D = ("d3d8.dll", "d3d8thk.dll", "d3d9.dll", "d3d10.dll", "d3d10_1.dll",
+          "d3d10core.dll", "d3d11.dll", "d3d12.dll", "d3d12core.dll",
+          "d2d1.dll", "wined3d.dll", "dxgi.dll", "ddraw.dll", "ddrawex.dll",
+          "d3drm.dll", "d3dim.dll", "d3dim700.dll", "d3dxof.dll", "dcomp.dll")
+PREF_3D = ("d3dx9_", "d3dx10_", "d3dx11_", "d3dcompiler_")
+DLL_QUITAR = ("mshtml.dll",)
+EXE_QUITAR = ("winedbg.exe", "winemenubuilder.exe", "winemine.exe",
+              "wordpad.exe", "winefile.exe", "taskmgr.exe", "oleview.exe",
+              "winhlp32.exe", "dxdiag.exe", "iexplore.exe", "progman.exe",
+              "uninstaller.exe", "wscript.exe", "cscript.exe", "mshta.exe",
+              "winebrowser.exe", "clock.exe", "hh.exe")
+BIN_QUITAR = ("winedbg", "winedbg-stable")
+
+
+def trim(root):
+    """Borra de la raiz los ficheros de Wine que no hacen falta (idempotente)."""
+    w = os.path.join(root, "usr/lib/i386-linux-gnu/wine/i386-windows")
+    libres = 0
+    n = 0
+    if os.path.isdir(w):
+        for name in sorted(os.listdir(w)):
+            if (name in DLL_3D or name in DLL_QUITAR or name in EXE_QUITAR
+                    or name.startswith(PREF_3D)):
+                p = os.path.join(w, name)
+                if os.path.isfile(p) or os.path.islink(p):
+                    libres += os.path.getsize(p)
+                    os.unlink(p)
+                    n += 1
+    for name in BIN_QUITAR:
+        for d in ("usr/bin", "usr/lib/i386-linux-gnu/wine/i386-unix"):
+            p = os.path.join(root, d, name)
+            if os.path.isfile(p) or os.path.islink(p):
+                libres += os.path.getsize(p) if os.path.isfile(p) and not os.path.islink(p) else 0
+                os.unlink(p)
+                n += 1
+    for d in ("usr/share/doc/libwine", "usr/share/doc/fonts-wine",
+              "usr/share/doc/wine", "usr/share/doc/wine32"):
+        p = os.path.join(root, d)
+        if os.path.isdir(p):
+            shutil.rmtree(p, ignore_errors=True)
+    return n, libres
 
 SCRIPTS = ("preinst", "postinst", "prerm", "postrm", "config")
 
@@ -199,8 +245,10 @@ def main():
     open(spath, "w", encoding="utf-8").write("\n\n".join(blocks).rstrip("\n") + "\n\n")
     z = patch_zlib(root)
     alt = alternatives(root)
-    print("Wine: %d paquetes instalados/actualizados, enlaces: %d, zlib: %s"
-          % (hechos, alt, "si" if z else "no"))
+    n, libres = trim(root)
+    print("Wine: %d paquetes instalados/actualizados, enlaces: %d, zlib: %s, "
+          "recorte: %d ficheros (%.0f MB)"
+          % (hechos, alt, "si" if z else "no", n, libres / 1048576.0))
 
 
 if __name__ == "__main__":

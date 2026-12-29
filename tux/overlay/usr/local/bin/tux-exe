@@ -6,6 +6,9 @@
 #      tux-exe --carpeta  abre la unidad C: de Wine
 #
 # Sin argumentos (por ejemplo desde el menu) abre la configuracion de Wine.
+# Modo ligero: sin Mono, Gecko, menu de Wine, depurador ni notificador de
+# accesos; y si el ISO trae el entorno ya preparado
+# (/usr/share/tux/wine-prefix), se copia en vez de crearlo desde cero.
 set -u
 
 if ! command -v wine >/dev/null 2>&1; then
@@ -18,9 +21,21 @@ if ! command -v wine >/dev/null 2>&1; then
 fi
 
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
-# Sin Mono ni Gecko: Wine no pregunta por Internet la primera vez
-export WINEDLLOVERRIDES="mscoree,mshtml="
+# Sin Mono, Gecko, winemenubuilder (accesos en el menu) ni winedbg (depurador)
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml,winemenubuilder.exe=d,winedbg.exe=d}"
 export WINEDEBUG="${WINEDEBUG:--all}"
+
+# Entorno de Windows (~/.wine): si el ISO trae uno ya creado se copia (rapido y
+# sin el pico de memoria/tiempo de la primera vez); si no, Wine lo crea.
+PREFAB="/usr/share/tux/wine-prefix"
+if [ ! -d "$WINEPREFIX/drive_c" ]; then
+	if [ -d "$PREFAB/drive_c" ]; then
+		mkdir -p "$WINEPREFIX" && cp -a "$PREFAB/." "$WINEPREFIX/" 2>/dev/null || true
+	elif [ -n "${DISPLAY:-}" ] && command -v notify-send >/dev/null 2>&1; then
+		notify-send -i wine "Wine" \
+			"Preparando el entorno de Windows (solo la primera vez)..."
+	fi
+fi
 
 if [ $# -eq 0 ]; then
 	if [ -n "${DISPLAY:-}" ]; then
@@ -40,13 +55,6 @@ case "$1" in
 	--carpeta)
 		exec wine explorer 'C:\' ;;
 esac
-
-# Aviso la primera vez: crear el prefijo tarda un poco en un Atom
-if [ ! -d "$WINEPREFIX/drive_c" ] && [ -n "${DISPLAY:-}" ] && \
-		command -v notify-send >/dev/null 2>&1; then
-	notify-send -i wine "Wine" \
-		"Preparando el entorno de Windows (solo la primera vez)..."
-fi
 
 f="$1"
 if [ ! -f "$f" ]; then

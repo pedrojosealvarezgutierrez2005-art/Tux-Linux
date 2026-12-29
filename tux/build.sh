@@ -91,7 +91,16 @@ fi
 # 2. Capa de Tux ---------------------------------------------------------------
 log "Aplicando la capa de Tux (escritorio, apps, tema, iconos)"
 chmod u+w "$R/etc/sudoers.d/tux" "$R/etc/sudoers.d" "$R/etc/shadow" 2>/dev/null || true
+# Los directorios del overlay deben ser 755 (si no, la raiz del ISO sale 700
+# y el login de tux falla con "no shell: Permission denied").
+find "$HERE/overlay" -type d -exec chmod 755 {} +
 cp -a "$HERE/overlay/." "$R/"
+# Entorno de Windows ya creado en QEMU (opcional): tux-exe lo copia a ~/.wine
+# la primera vez, sin esperar a que Wine lo cree (mas rapido, menos RAM).
+if [ -d "$W/wine-prefix/drive_c" ]; then
+	mkdir -p "$R/usr/share/tux/wine-prefix"
+	cp -a "$W/wine-prefix/." "$R/usr/share/tux/wine-prefix/"
+fi
 # Asociacion de .exe/.msi/.bat/.com con Wine (tux-exe.desktop) en
 # mimeinfo.cache (por si no hay update-desktop-database en la maquina).
 python3 - "$R/usr/share/applications/mimeinfo.cache" <<'PY'
