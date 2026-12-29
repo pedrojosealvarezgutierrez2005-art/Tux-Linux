@@ -250,6 +250,10 @@ def resolver(texto):
             return "No detecto batería. Este equipo va con corriente (o soy una máquina virtual)."
         est = {"Charging": "cargando", "Discharging": "descargando", "Full": "carga completa"}.get(bat[1], bat[1])
         return "Batería al %d %% (%s)." % (bat[0], est)
+    if re.search(r"\b(apk|apks|android|app de movil|apps de movil)\b", q):
+        return ("No se pueden abrir APK: son apps de Android y Tux Linux 1.0 (32 bits, 1 GB de RAM) "
+                "no puede ejecutar Android. Abre la app en tu telefono o busca un programa parecido "
+                "en la Tienda Tux. Los programas de Windows (.exe) si se abren con Wine.")
     if re.search(r"\b(ip|red|wifi|wi-fi|conexion)\b", q):
         ips = T.ipv4_list()
         if not ips:
@@ -412,7 +416,8 @@ def main():
     class Asistente(Gtk.Window):
         def __init__(self):
             Gtk.Window.__init__(self, title="Asistente Tux")
-            self.set_default_size(760, 560)
+            _w, _h = T.screen_size()
+            self.set_default_size(min(760, max(560, _w - 80)), min(560, max(420, _h - 64)))
             self.set_position(Gtk.WindowPosition.CENTER)
             self.connect("destroy", Gtk.main_quit)
             self.historial = []

@@ -298,7 +298,9 @@ def pretty_cmd(cmd):
 class Tienda(Gtk.Window):
     def __init__(self, buscar="", repositorio=False):
         Gtk.Window.__init__(self, title="Tienda Tux")
-        self.set_default_size(900, 580)
+        # Cabe en la pantalla de 1024x600 del Aspire One (barra de 64 px y marco).
+        _w, _h = T.screen_size()
+        self.set_default_size(min(900, max(640, _w - 80)), min(560, max(420, _h - 64)))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("destroy", Gtk.main_quit)
         self.cat = "destacados"

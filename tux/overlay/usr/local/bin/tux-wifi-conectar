@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""tux-wifi-conectar - Conecta a una red Wi-Fi con ConnMan y su agente.
+
+Uso: tux-wifi-conectar <id_servicio_connman> [contraseña]
+     printf 'contraseña\n' | tux-wifi-conectar <id_servicio_connman>
+
+ConnMan pide la contraseña WPA a un «agente» por D-Bus; connmanctl solo lo
+registra en modo interactivo, así que se le habla a través de una terminal
+virtual (pty). Imprime la salida y sale con 0 si no hubo error.
+"""
+import os
+import pty
+import select
+import signal
+import sys
+import time
+
+
+def conectar(sid, pwd=None, timeout=40):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["TERM"] = "dumb"
+        os.environ["LANG"] = "C"
+        try:
+            os.execvp("connmanctl", ["connmanctl"])
+        except Exception:
+            os._exit(127)
+
+    buf = b""
+    etapa = 0          # 0: espera prompt; 1: agent on enviado; 2: connect enviado; 3: clave enviada
+    t0 = time.time()
+    fin = t0 + timeout
+    try:
+        while time.time() < fin:
+            r, _, _ = select.select([fd], [], [], 0.4)
+            if r:
+                try:
+                    datos = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not datos:
+                    break
+                buf += datos
+            texto = buf.decode("utf-8", "replace").replace("\r", "")
+            malos = [l for l in texto.splitlines()
+                     if ("Error" in l or "Invalid" in l) and "net.connman.vpn" not in l]
+            if malos:
+                break
+            if etapa == 0 and "connmanctl> " in texto:
+                os.write(fd, b"agent on\n")
+                etapa = 1
+            elif etapa == 1 and texto.count("connmanctl> ") >= 2:
+                os.write(fd, ("connect %s\n" % sid).encode())
+                etapa = 2
+                t0 = time.time()
+            elif etapa == 2 and pwd and "Passphrase? " in texto:
+                os.write(fd, (pwd + "\n").encode())
+                etapa = 3
+                t0 = time.time()
+            elif etapa == 2 and not pwd and "connmanctl> " in texto[texto.find("connect "):]:
+                break
+            elif etapa == 3 and texto.count("connmanctl> ") >= 3 and time.time() - t0 > 0.6:
+                break
+            if etapa == 3 and time.time() - t0 > 25:
+                break
+    finally:
+        try:
+            os.write(fd, b"quit\n")
+        except OSError:
+            pass
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+        try:
+            os.waitpid(pid, 0)
+        except OSError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    return buf.decode("utf-8", "replace")
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Uso: tux-wifi-conectar <id_servicio> [contrasena]")
+        return 2
+    sid = sys.argv[1]
+    pwd = sys.argv[2] if len(sys.argv) > 2 else None
+    if pwd is None and not sys.stdin.isatty():
+        # La contraseña puede llegar por la entrada estándar (no se ve en ps).
+        try:
+            pwd = sys.stdin.readline().rstrip("\n") or None
+        except Exception:
+            pwd = None
+    texto = conectar(sid, pwd)
+    sys.stdout.write(texto)
+    malos = [l for l in texto.splitlines()
+             if ("Error" in l or "Invalid" in l) and "net.connman.vpn" not in l]
+    return 1 if malos else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

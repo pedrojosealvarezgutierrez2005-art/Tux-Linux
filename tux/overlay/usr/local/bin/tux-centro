@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import threading
+import time
 
 sys.path.insert(0, "/usr/lib/tux")
 import tuxlib as T  # noqa: E402
@@ -52,9 +53,23 @@ WALLPAPERS = [
 
 
 # ---------------------------------------------------------------- ConnMan
+def _cm(args, timeout=8, inp=None):
+    """Ejecuta connmanctl como usuario (ConnMan lo permite por D-Bus).
+
+    Solo usa sudo si el usuario no tiene permiso (así funciona aunque sudo
+    no esté disponible en ese momento).
+    """
+    res = T.run(["connmanctl"] + args, timeout, inp=inp)
+    txt = (res.stdout or "")
+    if res.returncode != 0 and any(s in txt.lower() for s in (
+            "permiso", "permission", "access denied", "not permitted", "denied")):
+        res = T.run(["sudo", "-n", "connmanctl"] + args, timeout, inp=inp)
+    return res
+
+
 def cm_technologies():
     """Lee «connmanctl technologies» y devuelve {tipo: {prop: valor}}."""
-    res = T.run(["sudo", "-n", "connmanctl", "technologies"], 8)
+    res = _cm(["technologies"], 8)
     techs = {}
     cur = None
     for line in (res.stdout or "").splitlines():
@@ -69,7 +84,7 @@ def cm_technologies():
 
 
 def cm_services():
-    res = T.run(["sudo", "-n", "connmanctl", "services"], 8)
+    res = _cm(["services"], 8)
     svcs = []
     for line in (res.stdout or "").splitlines():
         tok = line.split()
@@ -91,7 +106,7 @@ def cm_services():
 
 
 def cm_cmd(args, timeout=30, inp=None):
-    res = T.run(["sudo", "-n", "connmanctl"] + args, timeout, inp=inp)
+    res = _cm(args, timeout, inp=inp)
     txt = (res.stdout or "").strip()
     bad = (res.returncode != 0) or ("Error" in txt) or ("Invalid" in txt) or ("not available" in txt)
     return (not bad), txt
@@ -100,7 +115,8 @@ def cm_cmd(args, timeout=30, inp=None):
 class Centro(Gtk.Window):
     def __init__(self, pagina="red"):
         Gtk.Window.__init__(self, title="Centro Tux")
-        self.set_default_size(880, 560)
+        _w, _h = T.screen_size()
+        self.set_default_size(min(880, max(640, _w - 80)), min(560, max(420, _h - 64)))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("destroy", Gtk.main_quit)
         self.nav_buttons = {}
@@ -287,8 +303,10 @@ class Centro(Gtk.Window):
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
                 row.get_style_context().add_class("tux-card")
                 row.pack_start(T.icon_image("tux-red", 22), False, False, 0)
-                row.pack_start(T.label("Sin Wi-Fi en este equipo. Usa el cable de red.", "tux-muted",
-                                       wrap=True, maxw=60), True, True, 0)
+                row.pack_start(T.label("Sin Wi-Fi en este equipo. Pulsa «Reintentar» o usa el cable de red.",
+                                       "tux-muted", wrap=True, maxw=52), True, True, 0)
+                row.pack_start(T.button("Reintentar", icon="tux-red", onclick=self.red_reintentar),
+                               False, False, 0)
                 self.red_list.pack_start(row, False, False, 0)
             elif wifi.get("Powered") != "True":
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -360,6 +378,7 @@ class Centro(Gtk.Window):
             # ---- botones
             btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             btns.pack_start(Gtk.Box(), True, True, 0)
+            self.red_btns = btns
             btns.pack_start(T.button("Buscar redes", icon="tux-buscar", onclick=self.red_scan), False, False, 0)
             self.red_list.pack_start(btns, False, False, 4)
             self.red_list.show_all()
@@ -416,6 +435,18 @@ class Centro(Gtk.Window):
         cm_cmd(["scan", "wifi"], 12)
         GLib.timeout_add(1500, lambda: (self.refresh_red(), False)[1])
 
+    def red_reintentar(self):
+        """Reintenta activar el Wi-Fi: desbloquea rfkill, carga drivers y activa ConnMan."""
+        self.red_warn("Revisando la tarjeta Wi-Fi…")
+        T.run(["sudo", "-n", "rfkill", "unblock", "all"], 5)
+        for mod in ("ath5k", "ath9k", "b43", "brcmsmac", "iwl3945"):
+            T.run(["sudo", "-n", "modprobe", mod], 3)
+        # Reinicia ConnMan para que vea la tarjeta (y arranca wpa_supplicant
+        # en el modo que ConnMan necesita) y activa el Wi-Fi.
+        T.run(["sudo", "-n", "sv", "restart", "connman"], 15)
+        cm_cmd(["enable", "wifi"], 10)
+        GLib.timeout_add(2500, lambda: (self.red_warn(""), self.refresh_red(), False)[2])
+
     def ask_password(self, name):
         dlg = Gtk.Dialog(title="Contraseña Wi-Fi", transient_for=self, modal=True)
         dlg.set_default_size(340, -1)
@@ -447,15 +478,48 @@ class Centro(Gtk.Window):
             pwd = self.ask_password(s["name"])
             if pwd is None:
                 return
-        self.red_warn("Conectando a «%s»…" % s["name"])
-        ok, txt = cm_cmd(["connect", s["id"]], 40, inp=(pwd + "\n") if pwd else None)
-        if ok:
-            T.notify("Red", "Conectado a %s" % s["name"], "tux-red")
+        self.red_warn("Conectando a «%s»… (puede tardar unos segundos)" % s["name"])
+        if hasattr(self, "red_btns"):
+            self.red_btns.set_sensitive(False)
+        sid, name, secured = s["id"], s["name"], s["secured"]
+
+        def worker():
+            # ConnMan pide la contraseña WPA a su «agente» por D-Bus;
+            # tux-wifi-conectar habla con connmanctl en una terminal virtual.
+            res = T.run(["/usr/local/bin/tux-wifi-conectar", sid], 55,
+                        inp=(pwd + "\n") if pwd else "")
+            txt = res.stdout or ""
+            ok = res.returncode == 0
+            conectado = False
+            for _ in range(15):
+                if not ok:
+                    break
+                if any(sv["id"] == sid and sv["connected"] for sv in cm_services()):
+                    conectado = True
+                    break
+                time.sleep(1)
+            GLib.idle_add(self._red_connect_done, ok and conectado, name, txt)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _red_connect_done(self, bien, nombre, txt):
+        if hasattr(self, "red_btns"):
+            self.red_btns.set_sensitive(True)
+        if bien:
+            T.notify("Red", "Conectado a %s" % nombre, "tux-red")
             self.red_warn("")
         else:
-            line = [l for l in txt.splitlines() if l.strip()]
-            self.red_warn("No se pudo conectar: " + (line[-1] if line else "revisa la contraseña"))
-        GLib.timeout_add(1500, lambda: (self.refresh_red(), False)[1])
+            err = ""
+            for ln in (txt or "").splitlines():
+                s = ln.strip()
+                if s.startswith(">"):
+                    s = s.lstrip("> ").strip()
+                if any(k in s.lower() for k in ("error", "fail", "invalid", "wrong", "denied", "no se pudo")):
+                    err = s
+            self.red_warn("No se pudo conectar con «%s». %s" %
+                          (nombre, err or "Revisa la contraseña y acércate al router."))
+        self.refresh_red()
+        return False
 
     def red_disconnect(self, s):
         cm_cmd(["disconnect", s["id"]], 15)

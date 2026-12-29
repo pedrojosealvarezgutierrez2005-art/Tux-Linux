@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Abrir APK (no compatible)
+Name[en]=Open APK (not supported)
+Comment=Explica por qué no se pueden abrir apps de Android (APK)
+Comment[en]=Explains why Android apps (APK) cannot be opened
+Exec=/usr/local/bin/tux-apk %f
+Icon=package-x-generic
+Terminal=false
+Categories=Utility;
+MimeType=application/vnd.android.package-archive;
+NoDisplay=true

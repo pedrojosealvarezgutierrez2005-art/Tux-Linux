@@ -9,7 +9,9 @@ La tecla Windows (Super) abre este menú.
 """
 import configparser
 import os
+import socket
 import sys
+import time
 
 sys.path.insert(0, "/usr/lib/tux")
 import tuxlib as T  # noqa: E402
@@ -18,6 +20,7 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
+SOCK_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "tux-menu.sock")
 APPS_DIR = "/usr/share/applications"
 ORDER = ["Archivos", "Ajustes", "Asistente Tux", "Bienvenida", "Calculadora", "Captura de pantalla",
          "Centro Tux", "Navegador", "Terminal", "Tienda Tux", "Tux Enlace (teléfono)"]
@@ -101,8 +104,11 @@ def launch_app(app):
 
 
 class TuxMenu(Gtk.Window):
-    def __init__(self):
+    def __init__(self, srv=None):
         Gtk.Window.__init__(self, title="Tux Menú")
+        self.srv = srv
+        self._start = time.time()
+        self._focus_seen = False
         self.set_decorated(False)
         self.set_resizable(False)
         self.set_skip_taskbar_hint(True)
@@ -114,9 +120,8 @@ class TuxMenu(Gtk.Window):
         self.set_focus_on_map(True)
         self.ready = False
         self.had_focus = False
-        self.connect("destroy", Gtk.main_quit)
+        self.connect("destroy", self.on_destroy)
         self.connect("key-press-event", self.on_key)
-        self.connect("focus-out-event", self.on_focus_out)
 
         sw, sh = T.screen_size()
         w, h = 540, min(570, sh - 22)
@@ -222,6 +227,10 @@ class TuxMenu(Gtk.Window):
         self.move(56 + 8, max(8, sh - h - 10))
         GLib.timeout_add(350, self._enable_ready)
         GLib.timeout_add(120, self._focus_search)
+        # Cierre fiable: un clic fuera, la tecla Windows otra vez o Esc.
+        GLib.timeout_add(120, self.poll_menu)
+        if self.srv is not None:
+            GLib.io_add_watch(self.srv.fileno(), GLib.IO_IN, self.on_sock)
 
     # ------------------------------------------------------------- mosaicos
     def make_tile(self, css, icon, title, sub, cmd, wide):
@@ -311,20 +320,100 @@ class TuxMenu(Gtk.Window):
             return True
         return False
 
-    def on_focus_out(self, _w, _event):
-        if self.ready and self.had_focus:
-            GLib.timeout_add(150, self._maybe_close)
-        return False
+    def on_destroy(self, _w):
+        if self.srv is not None:
+            try:
+                self.srv.close()
+            except OSError:
+                pass
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+        Gtk.main_quit()
 
-    def _maybe_close(self):
-        if self.had_focus and not self.is_active():
+    def on_sock(self, _fd, _cond):
+        """Otra llamada a tux-menu (tecla Windows, botón, pingüino) lo cierra."""
+        try:
+            conn, _ = self.srv.accept()
+            data = conn.recv(64)
+            conn.close()
+        except OSError:
+            return True
+        if b"toggle" in data:
             self.close()
+        return True
+
+    def poll_menu(self):
+        win = self.get_window()
+        if win is None:
+            return True
+        try:
+            if self.is_active():
+                self._focus_seen = True
+                self.had_focus = True
+        except Exception:
+            pass
+        # 1) Clic con cualquier botón fuera del menú (escritorio, barra, otra ventana).
+        try:
+            disp = Gdk.Display.get_default()
+            ptr = disp.get_default_seat().get_pointer()
+            root = Gdk.get_default_root_window()
+            st = ptr.get_state(root)
+            mask = st[0] if isinstance(st, tuple) else st
+            pressed = bool(mask & (Gdk.ModifierType.BUTTON1_MASK |
+                                   Gdk.ModifierType.BUTTON2_MASK |
+                                   Gdk.ModifierType.BUTTON3_MASK))
+            if pressed and time.time() - self._start > 0.35:
+                pos = ptr.get_position()
+                px, py = int(pos[1]), int(pos[2])
+                wx, wy = self.get_position()
+                ww, wh = self.get_size()
+                if not (wx <= px < wx + ww and wy <= py < wy + wh):
+                    self.close()
+                    return False
+        except Exception:
+            pass
+        # 2) Si IceWM le dio el foco y otra ventana se queda con él, cerrar.
+        try:
+            if self._focus_seen and time.time() - self._start > 0.6 and not self.is_active():
+                self.close()
+                return False
+        except Exception:
+            pass
+        return True
+
+
+def send_toggle():
+    """Si ya hay un Tux Menú abierto, le pide que se cierre."""
+    try:
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(0.3)
+        c.connect(SOCK_PATH)
+        c.sendall(b"toggle\n")
+        c.close()
+        return True
+    except OSError:
         return False
 
 
 def main():
     T.install_css(EXTRA_CSS)
-    win = TuxMenu()
+    if send_toggle():
+        return
+    srv = None
+    try:
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(SOCK_PATH)
+        srv.listen(1)
+        srv.setblocking(False)
+    except OSError:
+        srv = None
+    win = TuxMenu(srv)
     win.show_all()
     Gtk.main()
 

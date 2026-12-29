@@ -238,6 +238,7 @@ def main():
     win = Notificaciones()
     win.show_all()
     win.present()
+    T.close_on_outside_click(win)
     Gtk.main()
 
 

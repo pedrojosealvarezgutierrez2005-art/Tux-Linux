@@ -615,7 +615,8 @@ def main():
     class Enlace(Gtk.Window):
         def __init__(self):
             Gtk.Window.__init__(self, title="Tux Enlace (teléfono)")
-            self.set_default_size(820, 560)
+            _w, _h = T.screen_size()
+            self.set_default_size(min(820, max(600, _w - 80)), min(560, max(420, _h - 64)))
             self.set_position(Gtk.WindowPosition.CENTER)
             self.connect("destroy", self.on_close)
             self.srv = False

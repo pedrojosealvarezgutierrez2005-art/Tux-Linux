@@ -3,9 +3,11 @@ application/x-msdownload=tux-exe.desktop
 application/x-msi=tux-exe.desktop
 application/x-ms-dos-executable=tux-exe.desktop
 application/x-bat=tux-exe.desktop
+application/vnd.android.package-archive=tux-apk.desktop
 
 [Added Associations]
 application/x-msdownload=tux-exe.desktop;
 application/x-msi=tux-exe.desktop;
 application/x-ms-dos-executable=tux-exe.desktop;
 application/x-bat=tux-exe.desktop;
+application/vnd.android.package-archive=tux-apk.desktop;

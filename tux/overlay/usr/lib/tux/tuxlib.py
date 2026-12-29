@@ -3,11 +3,12 @@
 import os
 import shlex
 import subprocess
+import time
 
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gdk, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 HOME = os.environ.get("HOME") or "/home/tux"
 CONF_DIR = os.path.join(HOME, ".config", "tux")
@@ -283,3 +284,38 @@ def button(text, icon=None, css=None, size=18, onclick=None):
     if onclick:
         b.connect("clicked", lambda _w: onclick())
     return b
+
+
+def close_on_outside_click(win, delay=0.25):
+    """Cierra una ventana tipo menú/panel al pulsar el ratón fuera de ella.
+
+    No depende de que el gestor de ventanas dé el foco: se comprueba el botón
+    del ratón cada 120 ms. Uso: close_on_outside_click(ventana) tras show_all().
+    """
+    start = time.time()
+
+    def tick():
+        if time.time() - start < delay:
+            return True
+        try:
+            seat = Gdk.Display.get_default().get_default_seat()
+            ptr = seat.get_pointer()
+            root = Gdk.get_default_root_window()
+            st = ptr.get_state(root)
+            mask = st[0] if isinstance(st, tuple) else st
+            pressed = bool(mask & (Gdk.ModifierType.BUTTON1_MASK |
+                                   Gdk.ModifierType.BUTTON2_MASK |
+                                   Gdk.ModifierType.BUTTON3_MASK))
+            if pressed:
+                pos = ptr.get_position()
+                px, py = int(pos[1]), int(pos[2])
+                wx, wy = win.get_position()
+                ww, wh = win.get_size()
+                if not (wx <= px < wx + ww and wy <= py < wy + wh):
+                    win.close()
+                    return False
+        except Exception:
+            pass
+        return True
+
+    GLib.timeout_add(120, tick)

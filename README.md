@@ -7,8 +7,8 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 El ISO esta en la seccion Releases.
 
-- MD5: 1065fd4314f5e0ead1acafbe06bc329a
-- SHA-256: 91adfaa3366be370add81c8977a5d453237ebe871ffd964aa61c0a09acbe9a62
+- MD5: 3d1edfcc480fe8e3a3659800222f9d16
+- SHA-256: bc537c1c7745ad0aa31bf3fb29340f0f7f7cef43ab154f0e695e5030731630a6
 - Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
 
 ## Como se construyo la ISO
@@ -52,6 +52,51 @@ El menu de arranque tiene cuatro opciones:
 - Tux Linux 1.0 - consola (sin escritorio): consola de texto (usuario tux,
   contrasena live) para diagnosticos.
 - Comprobar la memoria (memtest).
+
+## Revision 2026-12-29 (segunda): Wi-Fi, raton, menu y comodidad
+
+- Arreglo grave: la ISO de 916 MB se reconstruyo desde otra ISO sin root y
+  perdio el bit setuid de sudo, su, passwd, mount, umount, chsh, newgrp,
+  gpasswd y Xorg.wrap. En el sistema vivo salia "sudo debe ser propiedad del
+  uid 0 y tener el bit setuid establecido": Centro Tux no podia activar ni
+  conectar el Wi-Fi, ni apagar, ni cambiar brillo o perfil de energia.
+  tux/build.sh restaura esos bits y ahora comprueba sudo, su, passwd y mount
+  (si falta el setuid, el build falla). La ISO nueva los lleva.
+- Wi-Fi: causa real encontrada. El servicio ConnMan de antiX arrancaba sin
+  wpa_supplicant, asi que ConnMan usaba su backend iwd (no instalado) y decia
+  "wifi is not available" / "Not supported". Ahora /etc/sv/connman/run arranca
+  wpa_supplicant antes que connmand, espera a udev (y a que exista la tarjeta
+  Wi-Fi) y ejecuta rfkill unblock all. Centro Tux usa connmanctl directamente
+  (ConnMan lo permite por D-Bus; solo usa sudo si hiciera falta). Para redes
+  con contrasena, el nuevo tux-wifi-conectar <id> [contrasena] habla con el
+  agente de ConnMan por una terminal virtual (pty): agent on, connect, espera
+  "Passphrase?", manda la contrasena y confirma. Antes se pasaba el guion por
+  tuberia a connmanctl y no funcionaba: connect a una red WPA/WPA2 fallaba
+  siempre. Probado en QEMU con un punto de acceso WPA2 simulado: el servicio
+  pasa a ready y wlan0 recibe 192.168.77.12 por DHCP. La conexion va en
+  segundo plano, se confirma consultando el estado y avisa al terminar.
+- Si no se detecta tarjeta Wi-Fi, la tarjeta "Sin Wi-Fi" tiene un boton
+  Reintentar: ejecuta rfkill unblock all, prueba los drivers del Aspire One
+  (ath5k, ath9k, b43, brcmsmac, iwl3945) y activa el Wi-Fi en ConnMan. El
+  servicio ConnMan tambien ejecuta rfkill unblock all al arrancar.
+- Menu de inicio: Tux Menu se cierra al hacer clic fuera (escritorio, barra u
+  otra ventana), al pulsar otra vez la tecla Windows (o el pinguino o su
+  boton) y con Esc. Antes solo se cerraba si IceWM le daba el foco. Solo hay
+  una instancia: la segunda llamada cierra la abierta. Notificaciones tambien
+  se cierra al pulsar fuera.
+- Touchpad: nuevo /etc/X11/xorg.conf.d/50-tux-touchpad.conf (libinput):
+  tocar = clic, dos dedos = clic derecho y desplazamiento, sin desplazamiento
+  natural, no escribe al teclear. Se quito el synaptics.conf de antiX (su
+  driver no esta instalado y no hacia nada).
+- APK: nuevo tux-apk, asociado a application/vnd.android.package-archive y a
+  mimeinfo.cache. Al abrir un .apk explica que Tux Linux no puede ejecutar
+  Android, propone usar la app en el telefono o buscar un programa parecido
+  en la Tienda Tux y trae el boton "Abrir Tienda Tux". El Asistente Tux
+  tambien responde a apk/android.
+- Ventanas adaptadas a 1024x600: Tienda Tux, Centro Tux, Asistente y Tux
+  Enlace ajustan su tamano a la pantalla (Tienda 900x580 con marco se salia
+  12 px por abajo).
+- Paquete tux-linux 1.0-5 en el repo apt.
 
 ## Revision 2026-12-29: Wine ligero (programas .exe)
 
@@ -149,7 +194,8 @@ juegos 3D, sin motor HTML (mshtml), sin depurador ni programas de ejemplo.
 
 ## APK y apps de movil
 
-No: Tux Linux 1.0 no abre APK ni apps de Android. No hay motor propio porque
+No: Tux Linux 1.0 no abre APK ni apps de Android. Si haces doble clic en un
+.apk, tux-apk te lo explica en pantalla y te ofrece la Tienda Tux. No hay motor propio porque
 no es viable en este equipo. Waydroid (contenedor, no emulador) pide Wayland,
 kernel con binder, imagenes de ~900 MB y 2-4 GB de RAM; el kernel de Tux no
 lleva Android y el Aspire One tiene 1 GB. Hacer un motor nuevo de Android
@@ -160,7 +206,7 @@ lleva Android y el Aspire One tiene 1 GB. Hacer un motor nuevo de Android
 Tux Linux incluye un repositorio apt propio (GitHub Pages).
 
 - URL del repo apt: https://pedrojosealvarezgutierrez2005-art.github.io/Tux-Linux
-- Paquete: tux-linux 1.0-4 (contiene los scripts y configuracion de Tux).
+- Paquete: tux-linux 1.0-5 (contiene los scripts y configuracion de Tux).
 
 Para actualizar:
 

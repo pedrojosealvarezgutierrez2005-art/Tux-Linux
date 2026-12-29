@@ -101,32 +101,41 @@ if [ -d "$W/wine-prefix/drive_c" ]; then
 	mkdir -p "$R/usr/share/tux/wine-prefix"
 	cp -a "$W/wine-prefix/." "$R/usr/share/tux/wine-prefix/"
 fi
-# Asociacion de .exe/.msi/.bat/.com con Wine (tux-exe.desktop) en
-# mimeinfo.cache (por si no hay update-desktop-database en la maquina).
+# Asociacion de .exe/.msi/.bat/.com con Wine (tux-exe.desktop) y de .apk con
+# tux-apk.desktop en mimeinfo.cache (por si no hay update-desktop-database).
 python3 - "$R/usr/share/applications/mimeinfo.cache" <<'PY'
 import sys
 p = sys.argv[1]
-mimes = ["application/x-msdownload", "application/x-msi",
-         "application/x-ms-dos-executable", "application/x-bat"]
+mapping = {
+    "application/x-msdownload": "tux-exe.desktop",
+    "application/x-msi": "tux-exe.desktop",
+    "application/x-ms-dos-executable": "tux-exe.desktop",
+    "application/x-bat": "tux-exe.desktop",
+    "application/vnd.android.package-archive": "tux-apk.desktop",
+}
 try:
     lines = open(p, encoding="utf-8").read().splitlines()
 except OSError:
     lines = []
 out, have = [], {}
 for l in lines:
-    if "=" in l and l.split("=", 1)[0] in mimes:
+    if "=" in l and l.split("=", 1)[0] in mapping:
         k, v = l.split("=", 1)
-        apps = [a for a in v.split(";") if a and a != "tux-exe.desktop"] + ["tux-exe.desktop"]
+        app = mapping[k]
+        apps = [a for a in v.split(";") if a and a != app] + [app]
         have[k] = k + "=" + ";".join(apps) + ";"
     else:
         out.append(l)
-for m in mimes:
+for m, app in mapping.items():
     if m not in have:
-        out.append("%s=tux-exe.desktop;" % m)
+        out.append("%s=%s;" % (m, app))
 open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
 PY
 mkdir -p "$R/usr/share/fonts/truetype/tux"
 cp -f "$ROOT"/assets/fonts/NotoSans-*.ttf "$R/usr/share/fonts/truetype/tux/"
+# El synaptics.conf de antiX no sirve: el driver synaptics no esta instalado y
+# el touchpad usa libinput (ver overlay/etc/X11/xorg.conf.d/50-tux-touchpad.conf).
+rm -f "$R/etc/X11/xorg.conf.d/synaptics.conf"
 python3 "$ROOT/tools/tux-icons.py" "$R" >/dev/null
 python3 "$ROOT/tools/tux-wallpapers.py" "$R/usr/share/tux/wallpapers"
 # Botones de ventana estilo Windows 7 (Aero) para el tema IceWM Tux
@@ -168,13 +177,13 @@ Priority: optional
 Section: misc
 Maintainer: Pedro Jose Alvarez <pedrojosealvarezgutierrez2005-art@users.noreply.github.com>
 Architecture: all
-Version: 1.0-3
+Version: 1.0-5
 Description: Tux Linux overlay files (scripts, menu, config)
  Tux Linux 1.0 specific scripts, IceWM menu and configuration files.
 DPKGEOF
 else
 	# El ISO base ya trae la ficha de tux-linux: se pone al dia su version
-	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-3/' "$R/var/lib/dpkg/status"
+	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-5/' "$R/var/lib/dpkg/status"
 fi
 
 # Permisos de ejecutables
@@ -193,6 +202,12 @@ for b in sudo su passwd chsh chfn newgrp gpasswd mount umount fusermount fusermo
 	for d in "$R/usr/bin" "$R/bin" "$R/usr/sbin" "$R/sbin"; do
 		[ -f "$d/$b" ] && chmod u+s "$d/$b"
 	done
+done
+# Comprobacion: sin el bit setuid, sudo/su/passwd/mount dejan de funcionar en
+# el sistema vivo (y con ellos Wi-Fi en Centro Tux, apagar, brillo...).
+for b in "$R/usr/bin/sudo" "$R/usr/bin/su" "$R/usr/bin/passwd" "$R/usr/bin/mount"; do
+	[ -f "$b" ] || continue
+	if [ ! -u "$b" ]; then echo "ERROR: $b pierde el bit setuid"; exit 1; fi
 done
 
 # 3. Menu de escritorio limpio: solo se ven las apps de Tux de serie. Las demas

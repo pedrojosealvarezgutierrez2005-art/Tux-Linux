@@ -1,10 +1,47 @@
 #!/bin/sh
 # Tux Linux: ConnMan (red) como servicio runit.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 exec 2>&1
-mkdir -p /run/connman
+mkdir -p /run/connman /run/wpa_supplicant
+
+# Desbloquea la tarjeta Wi-Fi (en algunos portatiles, como el Aspire One,
+# el boton o la BIOS la dejan bloqueada por software al arrancar).
+if command -v rfkill >/dev/null 2>&1; then
+	rfkill unblock all >/dev/null 2>&1 || true
+fi
+
 # ConnMan escribe aqui su resolv.conf; /etc/resolv.conf apunta a el.
 if [ ! -L /etc/resolv.conf ]; then
 	rm -f /etc/resolv.conf
 	ln -s /run/connman/resolv.conf /etc/resolv.conf
 fi
+
+# Espera a udev y, si hay tarjeta Wi-Fi PCI, a que aparezca su interfaz
+# (el driver PCI y el firmware tardan unos segundos en cargar). ConnMan solo
+# ve las tarjetas Wi-Fi que existen cuando arranca.
+if command -v udevadm >/dev/null 2>&1; then
+	i=0
+	while [ ! -e /run/udev/control ] && [ "$i" -lt 20 ]; do
+		i=$((i + 1))
+		sleep 0.1
+	done
+	udevadm settle --timeout=5 >/dev/null 2>&1 || true
+fi
+if grep -qs '^0x028000' /sys/bus/pci/devices/*/class 2>/dev/null; then
+	i=0
+	while [ "$i" -lt 40 ]; do
+		ls -d /sys/class/ieee80211/phy* >/dev/null 2>&1 && break
+		i=$((i + 1))
+		sleep 0.25
+	done
+fi
+
+# wpa_supplicant en modo D-Bus, ANTES de connmand. Si ConnMan arranca sin
+# wpa_supplicant elige su otro backend (iwd), que no esta instalado, y el
+# Wi-Fi queda como "no disponible" / "Not supported" al buscar redes.
+if command -v wpa_supplicant >/dev/null 2>&1; then
+	wpa_supplicant -B -u -s -O /run/wpa_supplicant >/dev/null 2>&1 || true
+fi
+
 exec /usr/sbin/connmand -n
