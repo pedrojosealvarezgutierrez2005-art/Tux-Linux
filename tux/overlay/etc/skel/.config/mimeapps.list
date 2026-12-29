@@ -1,0 +1,11 @@
+[Default Applications]
+application/x-msdownload=tux-exe.desktop
+application/x-msi=tux-exe.desktop
+application/x-ms-dos-executable=tux-exe.desktop
+application/x-bat=tux-exe.desktop
+
+[Added Associations]
+application/x-msdownload=tux-exe.desktop;
+application/x-msi=tux-exe.desktop;
+application/x-ms-dos-executable=tux-exe.desktop;
+application/x-bat=tux-exe.desktop;

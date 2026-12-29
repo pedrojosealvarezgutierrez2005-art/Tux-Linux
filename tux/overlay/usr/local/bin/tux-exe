@@ -1,0 +1,68 @@
+#!/bin/sh
+# tux-exe - Abre un programa de Windows (.exe, .msi, .bat, .com) con Wine.
+#
+# Uso: tux-exe programa.exe [argumentos...]
+#      tux-exe --config   configura Wine (winecfg)
+#      tux-exe --carpeta  abre la unidad C: de Wine
+#
+# Sin argumentos (por ejemplo desde el menu) abre la configuracion de Wine.
+set -u
+
+if ! command -v wine >/dev/null 2>&1; then
+	echo "tux-exe: Wine no esta instalado. Instalalo con: sudo apt-get install wine" >&2
+	if [ -n "${DISPLAY:-}" ] && command -v notify-send >/dev/null 2>&1; then
+		notify-send -i wine "Wine no esta instalado" \
+			"Instala wine con: sudo apt-get install wine"
+	fi
+	exit 1
+fi
+
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+# Sin Mono ni Gecko: Wine no pregunta por Internet la primera vez
+export WINEDLLOVERRIDES="mscoree,mshtml="
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+if [ $# -eq 0 ]; then
+	if [ -n "${DISPLAY:-}" ]; then
+		exec wine winecfg
+	fi
+	set -- --help
+fi
+
+case "$1" in
+	-h|--help)
+		echo "Uso: tux-exe programa.exe [argumentos...]"
+		echo "     tux-exe --config   configurar Wine (winecfg)"
+		echo "     tux-exe --carpeta  abrir la unidad C: de Wine"
+		exit 0 ;;
+	--config)
+		exec wine winecfg ;;
+	--carpeta)
+		exec wine explorer 'C:\' ;;
+esac
+
+# Aviso la primera vez: crear el prefijo tarda un poco en un Atom
+if [ ! -d "$WINEPREFIX/drive_c" ] && [ -n "${DISPLAY:-}" ] && \
+		command -v notify-send >/dev/null 2>&1; then
+	notify-send -i wine "Wine" \
+		"Preparando el entorno de Windows (solo la primera vez)..."
+fi
+
+f="$1"
+if [ ! -f "$f" ]; then
+	echo "tux-exe: no existe el archivo: $f" >&2
+	exit 1
+fi
+case "$f" in
+	*/*) f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")" ;;
+	*)   f="$(pwd)/$f" ;;
+esac
+shift
+cd "$(dirname "$f")" || exit 1
+
+# Creamos el prefijo de Wine si no existe (winetricks no hace falta)
+case "${f##*.}" in
+	bat|BAT|cmd|CMD)
+		exec wine cmd /c "$f" "$@" ;;
+esac
+exec wine "$f" "$@"

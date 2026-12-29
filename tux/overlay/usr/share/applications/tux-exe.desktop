@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Abrir con Wine
+Name[en]=Open with Wine
+Comment=Ejecutar programas de Windows (.exe, .msi, .bat, .com)
+Exec=tux-exe %f
+TryExec=tux-exe
+Icon=wine
+Terminal=false
+Categories=System;Emulator;
+MimeType=application/x-msdownload;application/x-msi;application/x-ms-dos-executable;application/x-bat;

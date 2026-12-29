@@ -78,10 +78,44 @@ else
 	echo "AVISO: sin cache de .deb; no se aplica el recorte"
 fi
 
+# 1d. Wine: ejecutar programas de Windows (.exe) --------------------------------
+# Los .deb de wine, wine32, libwine, fonts-wine y sus dependencias se
+# descargan con APT para i386 (ver README: /tmp/antix/apt/wine-debs).
+if [ -d "$W/apt/wine-debs" ] && ls "$W/apt/wine-debs"/*.deb >/dev/null 2>&1; then
+	log "Instalando Wine (programas de Windows .exe)"
+	python3 "$ROOT/tools/tux-wine.py" "$R" "$W/apt/wine-debs"
+else
+	echo "AVISO: sin $W/apt/wine-debs; el ISO no llevara Wine"
+fi
+
 # 2. Capa de Tux ---------------------------------------------------------------
 log "Aplicando la capa de Tux (escritorio, apps, tema, iconos)"
 chmod u+w "$R/etc/sudoers.d/tux" "$R/etc/sudoers.d" "$R/etc/shadow" 2>/dev/null || true
 cp -a "$HERE/overlay/." "$R/"
+# Asociacion de .exe/.msi/.bat/.com con Wine (tux-exe.desktop) en
+# mimeinfo.cache (por si no hay update-desktop-database en la maquina).
+python3 - "$R/usr/share/applications/mimeinfo.cache" <<'PY'
+import sys
+p = sys.argv[1]
+mimes = ["application/x-msdownload", "application/x-msi",
+         "application/x-ms-dos-executable", "application/x-bat"]
+try:
+    lines = open(p, encoding="utf-8").read().splitlines()
+except OSError:
+    lines = []
+out, have = [], {}
+for l in lines:
+    if "=" in l and l.split("=", 1)[0] in mimes:
+        k, v = l.split("=", 1)
+        apps = [a for a in v.split(";") if a and a != "tux-exe.desktop"] + ["tux-exe.desktop"]
+        have[k] = k + "=" + ";".join(apps) + ";"
+    else:
+        out.append(l)
+for m in mimes:
+    if m not in have:
+        out.append("%s=tux-exe.desktop;" % m)
+open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
+PY
 mkdir -p "$R/usr/share/fonts/truetype/tux"
 cp -f "$ROOT"/assets/fonts/NotoSans-*.ttf "$R/usr/share/fonts/truetype/tux/"
 python3 "$ROOT/tools/tux-icons.py" "$R" >/dev/null
@@ -125,10 +159,13 @@ Priority: optional
 Section: misc
 Maintainer: Pedro Jose Alvarez <pedrojosealvarezgutierrez2005-art@users.noreply.github.com>
 Architecture: all
-Version: 1.0-2
+Version: 1.0-3
 Description: Tux Linux overlay files (scripts, menu, config)
  Tux Linux 1.0 specific scripts, IceWM menu and configuration files.
 DPKGEOF
+else
+	# El ISO base ya trae la ficha de tux-linux: se pone al dia su version
+	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-3/' "$R/var/lib/dpkg/status"
 fi
 
 # Permisos de ejecutables

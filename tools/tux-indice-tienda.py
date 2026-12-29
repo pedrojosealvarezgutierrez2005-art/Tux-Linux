@@ -12,8 +12,10 @@ apt-cache en un equipo lento (Atom N270 / QEMU).
 
 Uso: python3 tools/tux-indice-tienda.py [dir_live-lists] [salida.txt.gz]
 """
+import glob
 import gzip
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -27,12 +29,30 @@ def main():
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         ROOT, "tux", "overlay", "usr", "share", "tux", "tienda", "indice.txt.gz")
     A = os.path.join(W, "apt")
+    src = os.path.join(A, "sources-live.list")
+    if not os.path.isfile(src):
+        # Mismas fuentes que el sistema vivo, sin [signed-by=...] (las claves
+        # se pasan aparte con Dir::Etc::trustedparts)
+        lines = []
+        for f in sorted(glob.glob(os.path.join(W, "rootfs/etc/apt/sources.list.d/*.list"))):
+            for l in open(f, encoding="utf-8", errors="replace"):
+                l = l.strip()
+                if not l or l.startswith("#"):
+                    continue
+                l = re.sub(r"\[signed-by=[^\]]*\]\s*", "", l)
+                lines.append(l)
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        os.chmod(src, 0o644)
+    root = os.path.join(W, "rootfs")
     cmd = ["apt-cache",
            "-o", "Dir::State=%s/state" % A,
-           "-o", "Dir::State::status=%s/rootfs/var/lib/dpkg/status" % W,
+           "-o", "Dir::State::status=%s/var/lib/dpkg/status" % root,
            "-o", "Dir::Cache=%s/cache" % A,
-           "-o", "Dir::Etc::sourcelist=%s/sources-live.list" % A,
+           "-o", "Dir::Etc::sourcelist=%s" % src,
            "-o", "Dir::Etc::sourceparts=-",
+           "-o", "Dir::Etc::trusted=%s/etc/apt/trusted.gpg" % root,
+           "-o", "Dir::Etc::trustedparts=%s/etc/apt/trusted.gpg.d" % root,
            "-o", "APT::Architecture=i386",
            "-o", "APT::Architectures::=i386",
            "-o", "APT::Sandbox::User=root",
