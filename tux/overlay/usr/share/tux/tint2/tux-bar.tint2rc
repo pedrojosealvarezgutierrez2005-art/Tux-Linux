@@ -70,7 +70,7 @@ border_color_pressed = #2e5256 190
 
 # Panel
 panel_items = LT:BC
-panel_size = 100% 100
+panel_size = 100% 80
 panel_margin = 0 0
 panel_padding = 6 10 4
 panel_background_id = 1

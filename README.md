@@ -7,8 +7,8 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 El ISO esta en la seccion Releases.
 
-- MD5: 52268ed6248979de8294f02017417ff6
-- SHA-256: 08ef4741775d3bc61222cc3cfbce272109c1ee3ae160bd6f2877389c182ca9d2
+- MD5: 7ba0237d6b830ba597073dc47a21b4b2
+- SHA-256: a3f55abb83e06571ffdd2004836f6a8beb95cdc8c0f0e2b366b89ffafc9d63fe
 - Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
 
 ## Como se construyo la ISO
@@ -55,9 +55,10 @@ El menu de arranque tiene cuatro opciones:
 
 ## Revision 2026-12-31: barra, menu, papelera y hora
 
-- Barra vertical de 100 px con los lanzadores en una sola columna (uno debajo
-  de otro) y sin los de Red ni Volumen (siguen en Centro Tux y en el menu);
-  las tareas y su nombre caben en la barra. La configuracion de tint2 sigue el orden completo
+- Barra vertical de 80 px con los lanzadores en una sola columna (uno debajo
+  de otro) y sin los de Red ni Volumen (siguen en Centro Tux y en el menu).
+  Con 100 px tint2 repartia los lanzadores en dos columnas; 80 px es el ancho
+  que los deja en una sola. La configuracion de tint2 sigue el orden completo
   de campos de tint2 17: con campos que faltaban, las opciones del reloj y de
   las tareas se leian desplazadas y no funcionaban.
 - Clic derecho (escritorio y barra): menu util con Archivos, Papelera,
@@ -83,7 +84,7 @@ El menu de arranque tiene cuatro opciones:
 - Tienda Tux: cada programa del catalogo tiene su icono propio (26 iconos
   tux-app-*, dibujados por tools/tux-icons.py), en vez de repetir el icono
   de su categoria.
-- Paquete tux-linux 1.0-7 en el repo apt (lleva todos los cambios de esta
+- Paquete tux-linux 1.0-8 en el repo apt (lleva todos los cambios de esta
   revision: scripts nuevos, barra, menu, papelera, hora e iconos).
 
 ## Revision 2026-12-29 (segunda): Wi-Fi, raton, menu y comodidad
