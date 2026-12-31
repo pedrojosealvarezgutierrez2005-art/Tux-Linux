@@ -1,10 +1,17 @@
-# Tux Linux 1.0 - barra vertical (izquierda)
+# Tux Linux 1.0 - barra vertical (izquierda) con tareas y su nombre
+# Las secciones siguen el orden completo de tint2 17 (los campos no se
+# pueden saltar: si falta uno, los siguientes se leen desplazados).
+
 # 1: fondo de la barra
 rounded = 0
 border_width = 1
 border_sides = TBLR
 background_color = #132b2f 246
 border_color = #2e5256 140
+background_color_hover = #132b2f 246
+border_color_hover = #2e5256 140
+background_color_pressed = #132b2f 246
+border_color_pressed = #2e5256 140
 
 # 2: boton de tarea normal
 rounded = 9
@@ -45,6 +52,10 @@ border_width = 1
 border_sides = TBLR
 background_color = #0c2225 250
 border_color = #26c2ba 200
+background_color_hover = #0c2225 250
+border_color_hover = #26c2ba 200
+background_color_pressed = #0c2225 250
+border_color_pressed = #26c2ba 200
 
 # 6: fondo del dock superior
 rounded = 14
@@ -52,9 +63,14 @@ border_width = 1
 border_sides = TBLR
 background_color = #0e2427 246
 border_color = #2e5256 190
+background_color_hover = #0e2427 246
+border_color_hover = #2e5256 190
+background_color_pressed = #0e2427 246
+border_color_pressed = #2e5256 190
 
+# Panel
 panel_items = LT:BC
-panel_size = 100% 64
+panel_size = 100% 168
 panel_margin = 0 0
 panel_padding = 6 10 4
 panel_background_id = 1
@@ -76,25 +92,38 @@ font_shadow = 0
 mouse_hover_icon_asb = 100 0 8
 mouse_pressed_icon_asb = 100 0 0
 
+# Taskbar
 taskbar_mode = single_desktop
 taskbar_hide_if_empty = 1
 taskbar_padding = 2 4 2
 taskbar_background_id = 0
 taskbar_active_background_id = 0
 taskbar_name = 0
+taskbar_hide_inactive_tasks = 0
+taskbar_hide_different_monitor = 0
+taskbar_hide_different_desktop = 0
+taskbar_always_show_all_desktop_tasks = 0
 taskbar_name_padding = 2 2
+taskbar_name_background_id = 0
+taskbar_name_active_background_id = 0
+taskbar_name_font = Noto Sans 9
+taskbar_name_font_color = #eaf4f4 100
+taskbar_name_active_font_color = #eaf4f4 100
 taskbar_distribute_size = 0
 taskbar_sort_order = none
 task_align = center
+
+# Task
 task_text = 1
 task_icon = 1
 task_centered = 1
 urgent_nb_of_blink = 100000
-task_maximum_size = 200 44
+task_maximum_size = 160 44
 task_padding = 4 4 4
+task_font = Noto Sans 9
 task_tooltip = 1
-task_thumbnail = 0
 task_font_color = #eaf4f4 100
+task_icon_asb = 100 0 0
 task_background_id = 2
 task_active_background_id = 3
 task_urgent_background_id = 4
@@ -105,12 +134,20 @@ mouse_right = close
 mouse_scroll_up = toggle
 mouse_scroll_down = iconify
 
+# System tray (notification area)
 systray_padding = 0 0 0
+systray_background_id = 0
+systray_sort = ascending
+systray_icon_size = 22
+systray_icon_asb = 100 0 0
+systray_monitor = 1
+systray_name_filter = 
 
+# Launcher
 launcher_padding = 4 6 4
 launcher_background_id = 0
 launcher_icon_background_id = 0
-launcher_icon_size = 30
+launcher_icon_size = 26
 launcher_icon_asb = 100 0 0
 launcher_icon_theme = TuxIcons
 launcher_icon_theme_override = 1
@@ -118,6 +155,7 @@ startup_notifications = 0
 launcher_tooltip = 1
 launcher_item_app = /usr/share/applications/tux-menu.desktop
 launcher_item_app = /usr/share/applications/tux-archivos.desktop
+launcher_item_app = /usr/share/applications/tux-papelera.desktop
 launcher_item_app = /usr/share/applications/tux-navegador.desktop
 launcher_item_app = /usr/share/applications/tux-tienda.desktop
 launcher_item_app = /usr/share/applications/tux-terminal.desktop
@@ -127,21 +165,31 @@ launcher_item_app = /usr/share/applications/tux-red.desktop
 launcher_item_app = /usr/share/applications/tux-volumen.desktop
 launcher_item_app = /usr/share/applications/tux-salir.desktop
 
+# Clock
 time1_format = %H:%M
 time2_format = %d/%m
 time1_font = Noto Sans Bold 9
+time1_timezone = 
+time2_timezone = 
 time2_font = Noto Sans 8
 clock_font_color = #eaf4f4 100
 clock_padding = 2 2
 clock_background_id = 0
-clock_tooltip = Reloj y notificaciones
+clock_tooltip = Clic: notificaciones · Clic derecho: ajustar la hora
+clock_tooltip_timezone = 
 clock_lclick_command = /usr/local/bin/tux-notificaciones
-clock_rclick_command = 
+clock_rclick_command = /usr/local/bin/tux-hora
+clock_mclick_command = 
+clock_uwheel_command = 
+clock_dwheel_command = 
 
+# Battery
 battery_tooltip = 1
 battery_low_status = 15
 battery_low_cmd = notify-send "Bateria baja" "Conecta el cargador para seguir sin cortes."
 battery_full_cmd = 
+bat1_font = Noto Sans 8
+bat2_font = Noto Sans 6
 battery_font_color = #eaf4f4 100
 bat1_format = 
 bat2_format = 
@@ -150,9 +198,16 @@ battery_background_id = 0
 battery_hide = 101
 battery_lclick_command = /usr/local/bin/tux-centro --pagina=energia
 battery_rclick_command = 
+battery_mclick_command = 
+battery_uwheel_command = 
+battery_dwheel_command = 
+ac_connected_cmd = 
+ac_disconnected_cmd = 
 
+# Tooltip
 tooltip_show_timeout = 0.4
 tooltip_hide_timeout = 0.1
 tooltip_padding = 6 6
 tooltip_background_id = 5
 tooltip_font_color = #eaf4f4 100
+tooltip_font = Noto Sans 9

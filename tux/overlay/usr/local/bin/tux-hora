@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Tux Hora: ajusta la fecha y la hora del equipo (clic derecho en el reloj)."""
+import sys
+import time
+
+sys.path.insert(0, "/usr/lib/tux")
+import tuxlib as T  # noqa: E402
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk  # noqa: E402
+
+EXTRA_CSS = b"""
+.tux-hora { background-color: #132b2f; border: 1px solid #3b6b6e; border-radius: 14px; }
+.tux-hora-btn { background-color: #189694; border: 1px solid #26c2ba; border-radius: 10px; padding: 8px 14px; color: #ffffff; font-weight: bold; }
+.tux-hora-btn:hover { background-color: #26c2ba; color: #0e2327; }
+.tux-hora-cancel { background-color: #203e42; border: 1px solid #2e5256; border-radius: 10px; padding: 8px 14px; color: #eaf4f4; }
+"""
+
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def spin(lo, hi, val):
+    adj = Gtk.Adjustment(value=val, lower=lo, upper=hi, step_increment=1, page_increment=5, page_size=0)
+    s = Gtk.SpinButton.new(adj, 1.0, 0)
+    s.set_numeric(True)
+    s.set_width_chars(3)
+    s.set_max_width_chars(4)
+    return s
+
+
+class Hora(Gtk.Window):
+    def __init__(self):
+        Gtk.Window.__init__(self, title="Fecha y hora")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_keep_above(True)
+        self.connect("destroy", Gtk.main_quit)
+        self._closing = False
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        root.get_style_context().add_class("tux-hora")
+        root.set_border_width(20)
+        self.add(root)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        head.pack_start(T.icon_image("tux-notificaciones", 34), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        col.pack_start(T.label("Fecha y hora", "tux-h1"), False, False, 0)
+        col.pack_start(T.label("Se aplica al sistema y al reloj de la barra.", "tux-muted"), False, False, 0)
+        head.pack_start(col, True, True, 0)
+        root.pack_start(head, False, False, 0)
+
+        self.ahora = T.label("", "tux-date")
+        root.pack_start(self.ahora, False, False, 0)
+
+        now = time.localtime()
+        row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        row1.pack_start(T.label("Fecha", "tux-h2"), False, False, 6)
+        self.dia = spin(1, 31, now.tm_mday)
+        self.mes = spin(1, 12, now.tm_mon)
+        self.anio = spin(2020, 2099, now.tm_year)
+        self.anio.set_width_chars(5)
+        row1.pack_start(self.dia, False, False, 0)
+        row1.pack_start(self.mes, False, False, 0)
+        row1.pack_start(self.anio, False, False, 0)
+        root.pack_start(row1, False, False, 0)
+
+        row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        row2.pack_start(T.label("Hora", "tux-h2"), False, False, 12)
+        self.hora = spin(0, 23, now.tm_hour)
+        self.minuto = spin(0, 59, now.tm_min)
+        self.segundo = spin(0, 59, 0)
+        row2.pack_start(self.hora, False, False, 0)
+        row2.pack_start(T.label(":", "tux-h1"), False, False, 0)
+        row2.pack_start(self.minuto, False, False, 0)
+        row2.pack_start(T.label(":", "tux-h1"), False, False, 0)
+        row2.pack_start(self.segundo, False, False, 0)
+        root.pack_start(row2, False, False, 0)
+
+        self.estado = T.label("Pulsa «Aplicar» para cambiar la hora.", "tux-muted", wrap=True, maxw=42)
+        root.pack_start(self.estado, False, False, 0)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        b_ok = T.button("Aplicar", icon="tux-actualizaciones", onclick=self.aplicar)
+        b_ok.get_style_context().add_class("tux-hora-btn")
+        b_no = T.button("Cerrar", icon="tux-cerrar", onclick=self.close)
+        b_no.get_style_context().add_class("tux-hora-cancel")
+        btns.pack_start(b_ok, True, True, 0)
+        btns.pack_start(b_no, True, True, 0)
+        root.pack_start(btns, False, False, 0)
+
+        self.tick()
+        T.close_on_outside_click(self, delay=0.4)
+
+    def tick(self):
+        if self._closing:
+            return False
+        lt = time.localtime()
+        self.ahora.set_text("Ahora: %s %d de %s de %d, %02d:%02d:%02d" %
+                            (("lun", "mar", "mié", "jue", "vie", "sáb", "dom")[lt.tm_wday],
+                             lt.tm_mday, MESES[lt.tm_mon - 1], lt.tm_year,
+                             lt.tm_hour, lt.tm_min, lt.tm_sec))
+        return True
+
+    def aplicar(self):
+        dt = "%04d-%02d-%02d %02d:%02d:%02d" % (
+            self.anio.get_value_as_int(), self.mes.get_value_as_int(),
+            self.dia.get_value_as_int(), self.hora.get_value_as_int(),
+            self.minuto.get_value_as_int(), self.segundo.get_value_as_int())
+        res = T.run(["sudo", "-n", "date", "-s", dt], 8)
+        if res.returncode == 0:
+            T.run(["sudo", "-n", "hwclock", "-w"], 8)
+            self.estado.set_text("Hora cambiada a " + dt + ".")
+            T.notify("Tux Hora", "Fecha y hora actualizadas: " + dt, "tux-notificaciones")
+            self.tick()
+            self.close()
+        else:
+            msg = (res.stdout or "").strip().splitlines()
+            self.estado.set_text("No se pudo cambiar la hora" +
+                                 (": " + msg[-1][:90] if msg else "."))
+            T.notify("Tux Hora", "No se pudo cambiar la hora", "tux-notificaciones", "normal")
+
+    def close(self):
+        self._closing = True
+        Gtk.main_quit()
+
+
+def main():
+    T.install_css(EXTRA_CSS)
+    win = Hora()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

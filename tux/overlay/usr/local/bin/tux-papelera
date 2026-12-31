@@ -1,0 +1,13 @@
+#!/bin/sh
+# Tux Linux 1.0 - abre la papelera del usuario en Archivos (PCManFM).
+# Uso: tux-papelera            abre la carpeta de la papelera
+#      tux-papelera --vaciar   borra su contenido (sin confirmar)
+T="$HOME/.local/share/Trash"
+mkdir -p "$T/files" "$T/info" 2>/dev/null
+if [ "$1" = "--vaciar" ]; then
+	rm -rf "$T/files"/* "$T/files"/.[!.]* "$T/files"/..?* 2>/dev/null
+	rm -rf "$T/info"/* "$T/info"/.[!.]* "$T/info"/..?* 2>/dev/null
+	notify-send -a "Tux Linux" -i user-trash "Papelera" "La papelera está vacía." >/dev/null 2>&1
+	exit 0
+fi
+exec pcmanfm "$T/files"

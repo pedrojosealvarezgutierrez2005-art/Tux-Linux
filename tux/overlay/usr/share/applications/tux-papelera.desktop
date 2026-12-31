@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Papelera
+Name[es]=Papelera
+Comment=Abre la papelera del usuario
+Comment[es]=Abre la papelera del usuario
+Exec=/usr/local/bin/tux-papelera
+Icon=user-trash
+Terminal=false
+Categories=Utility;FileTools;
+StartupNotify=true

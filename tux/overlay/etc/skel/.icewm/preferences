@@ -39,7 +39,8 @@ TitleBarMaximizeButton=1
 TitleBarMinimizeButton=2
 TitleBarCloseButton=4
 EdgeResizeSpeed=2
-OpaqueResize=1
+# OpaqueResize=0: la ventana solo se redibuja al soltar el raton (ventanas mas agiles)
+OpaqueResize=0
 FocusMode=1
 AutoFocus=0
 ClickToFocus=1
@@ -59,6 +60,12 @@ MenuMouseTracking=0
 MenuActivateDelay=60
 SubmenuMenuDelay=250
 WorkspaceNames="Escritorio 1","Escritorio 2"
+# Atajos para cambiar entre los dos escritorios
+KeySysWorkspace1="Alt+Ctrl+1"
+KeySysWorkspace2="Alt+Ctrl+2"
+KeySysWorkspaceNext="Alt+Ctrl+Right"
+KeySysWorkspacePrev="Alt+Ctrl+Left"
+KeySysWorkspaceLast="Alt+Ctrl+Down"
 # Teclas de atajo en ~/.icewm/keys
 # La tecla Windows no se reserva para IceWM (Win95Keys=0): la usa tux-menu
 Win95Keys=0

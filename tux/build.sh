@@ -187,14 +187,46 @@ Priority: optional
 Section: misc
 Maintainer: Pedro Jose Alvarez <pedrojosealvarezgutierrez2005-art@users.noreply.github.com>
 Architecture: all
-Version: 1.0-5
+Version: 1.0-6
 Description: Tux Linux overlay files (scripts, menu, config)
  Tux Linux 1.0 specific scripts, IceWM menu and configuration files.
 DPKGEOF
 else
 	# El ISO base ya trae la ficha de tux-linux: se pone al dia su version
-	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-5/' "$R/var/lib/dpkg/status"
+	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-6/' "$R/var/lib/dpkg/status"
 fi
+# Saneado de /var/lib/dpkg/status: quita lineas de Conffiles sin md5
+# (p. ej. " /etc/vdpau_wrapper.cfg"), que rompen dpkg y apt en el sistema vivo.
+python3 - "$R/var/lib/dpkg/status" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8", errors="replace").read()
+out, fixed = [], 0
+for b in s.split("\n\n"):
+    lines, res, cf, inc = b.split("\n"), [], ["Conffiles:"], False
+    for l in lines:
+        if l.startswith("Conffiles:"):
+            inc = True
+            continue
+        if inc and (l.startswith(" ") or l.startswith("\t")):
+            t = l.split()
+            if len(t) == 2 and re.fullmatch(r"[0-9a-f]{32}", t[1]):
+                cf.append(l)
+            else:
+                fixed += 1
+            continue
+        if inc:
+            inc = False
+            if len(cf) > 1:
+                res.extend(cf)
+        res.append(l)
+    if inc and len(cf) > 1:
+        res.extend(cf)
+    out.append("\n".join(res))
+if fixed:
+    open(p, "w", encoding="utf-8").write("\n\n".join(out).rstrip("\n") + "\n\n")
+    print("Status de dpkg saneado: %d lineas de Conffiles quitadas" % fixed)
+PY
 
 # Permisos de ejecutables
 chmod 755 "$R"/usr/local/bin/tux-* "$R"/etc/sv/connman/run "$R"/etc/sv/getty-tty1/run "$R"/etc/sv/tux-zram/run

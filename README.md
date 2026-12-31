@@ -7,8 +7,8 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 El ISO esta en la seccion Releases.
 
-- MD5: 3d1edfcc480fe8e3a3659800222f9d16
-- SHA-256: bc537c1c7745ad0aa31bf3fb29340f0f7f7cef43ab154f0e695e5030731630a6
+- MD5: 395df871e57f946bd5221512363913a3
+- SHA-256: 806aa1e5ea08fcd49ca0474c1b76277eb9675f87a0f2fb834e8b021f519729dd
 - Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
 
 ## Como se construyo la ISO
@@ -52,6 +52,33 @@ El menu de arranque tiene cuatro opciones:
 - Tux Linux 1.0 - consola (sin escritorio): consola de texto (usuario tux,
   contrasena live) para diagnosticos.
 - Comprobar la memoria (memtest).
+
+## Revision 2026-12-31: barra, menu, papelera y hora
+
+- Barra vertical mas ancha (168 px) con las tareas y su nombre (antes solo
+  iconos iguales de 40x40). La configuracion de tint2 sigue el orden completo
+  de campos de tint2 17: con campos que faltaban, las opciones del reloj y de
+  las tareas se leian desplazadas y no funcionaban.
+- Clic derecho (escritorio y barra): menu util con Archivos, Papelera,
+  Navegador, Terminal, Calculadora, Captura de pantalla, Programas (Tienda,
+  Centro Tux, Asistente, Tux Enlace, Notificaciones, Modo enfoque, Ajustar la
+  hora, Vaciar papelera) y Apagar.
+- Papelera: nuevo lanzador en la barra y en el menu que abre la carpeta
+  ~/.local/share/Trash/files en Archivos; se puede vaciar desde el menu.
+  No necesita gvfs.
+- Hora y fecha: clic derecho en el reloj abre «Fecha y hora» (tux-hora).
+  Cambia la fecha y la hora del sistema y del reloj de la barra.
+- Dos escritorios con atajos: Ctrl+Alt+1 / Ctrl+Alt+2 y Ctrl+Alt+← / →.
+- Ventanas mas agiles: OpaqueResize=0 (solo redibuja al soltar el raton).
+- El reloj muestra hora y fecha (dd/mm).
+- Fondo de pantalla ajustado sin recortes (feh --bg-max).
+- Se sanea /var/lib/dpkg/status en el build (lineas de Conffiles sin md5 que
+  rompian dpkg y apt): se arregla el error de lectura de paquetes de la Tienda.
+- VPN: se oculta el error falso de connman («net.connman.vpn»).
+- La ISO se reconstruyo desde el repositorio con tux/build.sh y se probo en
+  QEMU: escritorio, barra con tareas y nombres, menu de clic derecho, papelera,
+  Archivos, Navegador, Terminal, Calculadora, Captura, Tienda, reloj/hora,
+  dos escritorios y apagado.
 
 ## Revision 2026-12-29 (segunda): Wi-Fi, raton, menu y comodidad
 
@@ -157,6 +184,9 @@ Tux Linux trae atajos estilo Windows y propios de Tux (IceWM):
 - Tux: `Ctrl+Alt+T` Terminal; `Ctrl+Alt+A` Archivos; `Ctrl+Alt+N` Navegador;
   `Ctrl+Alt+C` Centro Tux; `Ctrl+Alt+J` Asistente; `Ctrl+Alt+E` Modo enfoque;
   `Ctrl+Alt+L` y `Ctrl+Alt+Supr` salir.
+- Escritorios: `Ctrl+Alt+1` y `Ctrl+Alt+2` (Escritorio 1 / 2); `Ctrl+Alt+←` y
+  `Ctrl+Alt+→` cambian al anterior/siguiente; `Ctrl+Alt+↓` vuelve al ultimo.
+- Reloj: clic izquierdo abre Notificaciones; clic derecho abre Fecha y hora.
 
 ## Sonido de inicio
 
