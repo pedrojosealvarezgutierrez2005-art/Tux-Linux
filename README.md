@@ -145,6 +145,25 @@ con Wine.
 - Comprobado en QEMU: teclado, raton, Ctrl+Alt+T, Ctrl+Alt+F2, modo seguro y
   consola. En el Acer real falta confirmarlo.
 
+## Atajos de teclado
+
+Tux Linux trae atajos estilo Windows y propios de Tux (IceWM):
+
+- Windows: `Win` abre el menú; `Win+E` Archivos; `Win+R` Terminal; `Win+I` Centro Tux;
+  `Win+L` salir; `Win+S` Asistente; `Win+A/N` Notificaciones; `Win+W` Navegador;
+  `Win+T` Terminal; `Win+V` Notificaciones; `Win+P/U/K` Centro Tux; `Win+Tab` menú;
+  `Win+Shift+S` y `Print` captura; `Ctrl+Shift+Esc` Centro Tux; `Win+D` mostrar escritorio;
+  `Win+M` minimizar todo; `Alt+F4` cerrar; `Alt+Tab` cambiar ventana.
+- Tux: `Ctrl+Alt+T` Terminal; `Ctrl+Alt+A` Archivos; `Ctrl+Alt+N` Navegador;
+  `Ctrl+Alt+C` Centro Tux; `Ctrl+Alt+J` Asistente; `Ctrl+Alt+E` Modo enfoque;
+  `Ctrl+Alt+L` y `Ctrl+Alt+Supr` salir.
+
+## Sonido de inicio
+
+El arranque incluye un tema musical de 6 s en estéreo (44,1 kHz). Se reproduce 2 s
+después de iniciar la sesión si `sonido=1` (valor por defecto). Generador:
+`tools/tux-sonidos.py`.
+
 ## Programas incluidos por defecto
 
 Entorno grafico: Xorg, IceWM, tint2 (barra), dunst (notificaciones), pcmanfm
