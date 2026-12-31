@@ -58,7 +58,7 @@ MenuMaximalWidth=320
 MenuMouseTracking=0
 MenuActivateDelay=60
 SubmenuMenuDelay=250
-WorkspaceNames="Escritorio"
+WorkspaceNames="Escritorio 1","Escritorio 2"
 # Teclas de atajo en ~/.icewm/keys
 # La tecla Windows no se reserva para IceWM (Win95Keys=0): la usa tux-menu
 Win95Keys=0

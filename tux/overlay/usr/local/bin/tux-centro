@@ -514,6 +514,8 @@ class Centro(Gtk.Window):
                 s = ln.strip()
                 if s.startswith(">"):
                     s = s.lstrip("> ").strip()
+                if "net.connman.vpn" in s or "VPN connections" in s:
+                    continue
                 if any(k in s.lower() for k in ("error", "fail", "invalid", "wrong", "denied", "no se pudo")):
                     err = s
             self.red_warn("No se pudo conectar con «%s». %s" %
@@ -848,7 +850,7 @@ class Centro(Gtk.Window):
         T.conf_set("fondo_hora", "0")
         if hasattr(self, "hora_sw"):
             self.hora_sw.set_active(False)
-        T.spawn(["feh", "--no-fehbg", "--bg-fill", path])
+        T.spawn(["feh", "--no-fehbg", "--bg-max", path])
         for b, (_, p) in zip(self.wp_buttons, WALLPAPERS):
             ctx = b.get_style_context()
             ctx.remove_class("tux-card")

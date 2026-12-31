@@ -37,5 +37,5 @@ else
 fi
 
 [ -f "$WP" ] || exit 1
-DISPLAY="${DISPLAY:-:0}" feh --no-fehbg --bg-fill "$WP" >/dev/null 2>&1
+DISPLAY="${DISPLAY:-:0}" feh --no-fehbg --bg-max "$WP" >/dev/null 2>&1
 exit 0
