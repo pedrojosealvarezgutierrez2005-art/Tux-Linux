@@ -65,7 +65,7 @@ if [ "$(getconf saludo)" != "0" ] || [ "$(getconf sonido)" != "0" ]; then
 		else S="Buenas noches"; fi
 		if [ "$(getconf sonido)" != "0" ] && command -v aplay >/dev/null 2>&1; then
 			# timeout: si la tarjeta de sonido no responde, aplay no se queda en memoria
-			timeout 6 aplay -q /usr/share/tux/sonidos/tux-inicio.wav >/dev/null 2>&1 &
+			timeout 12 aplay -q /usr/share/tux/sonidos/tux-inicio.wav >/dev/null 2>&1 &
 		fi
 		if [ "$(getconf saludo)" != "0" ]; then
 			notify-send -a "Tux Linux" -i tux "Tux Linux 1.0" "$S, tux. Escribe Ctrl+Alt+J para hablar con el asistente." >/dev/null 2>&1
