@@ -62,3 +62,19 @@ WorkspaceNames="Escritorio"
 # Teclas de atajo en ~/.icewm/keys
 # La tecla Windows no se reserva para IceWM (Win95Keys=0): la usa tux-menu
 Win95Keys=0
+
+# Atajos de gestion de ventanas estilo Windows
+KeyWinClose="Alt+F4"
+KeyWinMaximize="Alt+F10"
+KeyWinMaximizeVert="Alt+Shift+F10"
+KeyWinMaximizeHoriz="Alt+Ctrl+F10"
+KeyWinMinimize="Alt+F9"
+KeyWinRestore="Alt+F5"
+KeyWinRollup="Alt+F12"
+KeyWinMenu="Alt+Space"
+KeySysSwitchNext="Alt+Tab"
+KeySysSwitchLast="Alt+Shift+Tab"
+KeySysWinNext="Alt+Esc"
+KeySysWinPrev="Alt+Shift+Esc"
+KeySysShowDesktop="Super+d"
+KeySysMinimizeAll="Super+m"

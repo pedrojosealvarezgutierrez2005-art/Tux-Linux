@@ -1,9 +1,32 @@
-# Tux Linux 1.0 - atajos de teclado de IceWM
-# (los modificadores van separados con +, como pide IceWM)
+# Tux Linux 1.0 - atajos de teclado (estilo Windows + Tux)
+# Los modificadores van separados con +, como pide IceWM.
 # La tecla Windows abre el menu tipo Windows 10
 key "Super_L" /usr/local/bin/tux-menu
 key "Super_R" /usr/local/bin/tux-menu
 key "Ctrl+Escape" /usr/local/bin/tux-menu
+
+# Atajos estilo Windows
+key "Super+e" /usr/local/bin/tux-archivos
+key "Super+r" /usr/local/bin/tux-terminal
+key "Super+i" /usr/local/bin/tux-centro
+key "Super+l" /usr/local/bin/tux-salir
+key "Super+x" /usr/local/bin/tux-menu
+key "Super+s" /usr/local/bin/tux-asistente
+key "Super+a" /usr/local/bin/tux-notificaciones
+key "Super+n" /usr/local/bin/tux-notificaciones
+key "Super+w" /usr/local/bin/tux-navegador
+key "Super+t" /usr/local/bin/tux-terminal
+key "Super+v" /usr/local/bin/tux-notificaciones
+key "Super+p" /usr/local/bin/tux-centro
+key "Super+u" /usr/local/bin/tux-centro
+key "Super+k" /usr/local/bin/tux-centro
+key "Super+Tab" /usr/local/bin/tux-menu
+key "Super+." /usr/local/bin/tux-asistente
+key "Super+Shift+s" /usr/local/bin/tux-captura
+key "Print" /usr/local/bin/tux-captura
+key "Ctrl+Shift+Escape" /usr/local/bin/tux-centro
+
+# Atajos Tux
 key "Ctrl+Alt+t" /usr/local/bin/tux-terminal
 key "Ctrl+Alt+a" /usr/local/bin/tux-archivos
 key "Ctrl+Alt+n" /usr/local/bin/tux-navegador
@@ -11,5 +34,4 @@ key "Ctrl+Alt+c" /usr/local/bin/tux-centro
 key "Ctrl+Alt+j" /usr/local/bin/tux-asistente
 key "Ctrl+Alt+e" /usr/local/bin/tux-enfoque
 key "Ctrl+Alt+l" /usr/local/bin/tux-salir
-key "Print" /usr/local/bin/tux-captura
 key "Ctrl+Alt+Delete" /usr/local/bin/tux-salir

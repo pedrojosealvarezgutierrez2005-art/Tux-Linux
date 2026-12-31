@@ -132,12 +132,22 @@ for m, app in mapping.items():
 open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
 PY
 mkdir -p "$R/usr/share/fonts/truetype/tux"
-cp -f "$ROOT"/assets/fonts/NotoSans-*.ttf "$R/usr/share/fonts/truetype/tux/"
+shopt -s nullglob
+for f in "$ROOT"/assets/fonts/NotoSans-*.ttf; do cp -f "$f" "$R/usr/share/fonts/truetype/tux/"; done
+shopt -u nullglob
 # El synaptics.conf de antiX no sirve: el driver synaptics no esta instalado y
 # el touchpad usa libinput (ver overlay/etc/X11/xorg.conf.d/50-tux-touchpad.conf).
 rm -f "$R/etc/X11/xorg.conf.d/synaptics.conf"
-python3 "$ROOT/tools/tux-icons.py" "$R" >/dev/null
-python3 "$ROOT/tools/tux-wallpapers.py" "$R/usr/share/tux/wallpapers"
+if [ -f "$ROOT/assets/tux-wallpaper.png" ]; then
+	python3 "$ROOT/tools/tux-icons.py" "$R" >/dev/null
+else
+	echo "AVISO: sin assets; se conservan los iconos del overlay"
+fi
+if [ -f "$ROOT/assets/tux-wallpaper.png" ]; then
+	python3 "$ROOT/tools/tux-wallpapers.py" "$R/usr/share/tux/wallpapers"
+else
+	echo "AVISO: sin assets/tux-wallpaper.png; se conservan los fondos del overlay"
+fi
 # Botones de ventana estilo Windows 7 (Aero) para el tema IceWM Tux
 python3 "$ROOT/tools/tux-win7-buttons.py" "$R/usr/share/icewm/themes/Tux" >/dev/null
 
