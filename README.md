@@ -7,8 +7,8 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 El ISO esta en la seccion Releases.
 
-- MD5: 395df871e57f946bd5221512363913a3
-- SHA-256: 806aa1e5ea08fcd49ca0474c1b76277eb9675f87a0f2fb834e8b021f519729dd
+- MD5: cdacbdfad155563da68ce686b1c312dc
+- SHA-256: eebb6c45f2a2b5b578b02fed3bb545164a532c2f75be428923d7b800948aba6c
 - Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
 
 ## Como se construyo la ISO
