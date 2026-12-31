@@ -79,6 +79,11 @@ El menu de arranque tiene cuatro opciones:
   QEMU: escritorio, barra con tareas y nombres, menu de clic derecho, papelera,
   Archivos, Navegador, Terminal, Calculadora, Captura, Tienda, reloj/hora,
   dos escritorios y apagado.
+- Tienda Tux: cada programa del catalogo tiene su icono propio (26 iconos
+  tux-app-*, dibujados por tools/tux-icons.py), en vez de repetir el icono
+  de su categoria.
+- Paquete tux-linux 1.0-6 en el repo apt (lleva todos los cambios de esta
+  revision: scripts nuevos, barra, menu, papelera, hora e iconos).
 
 ## Revision 2026-12-29 (segunda): Wi-Fi, raton, menu y comodidad
 
@@ -255,7 +260,7 @@ lleva Android y el Aspire One tiene 1 GB. Hacer un motor nuevo de Android
 Tux Linux incluye un repositorio apt propio (GitHub Pages).
 
 - URL del repo apt: https://pedrojosealvarezgutierrez2005-art.github.io/Tux-Linux
-- Paquete: tux-linux 1.0-5 (contiene los scripts y configuracion de Tux).
+- Paquete: tux-linux 1.0-6 (contiene los scripts y configuracion de Tux).
 
 Para actualizar:
 
