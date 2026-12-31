@@ -7,13 +7,19 @@ Components: main
 Description: Tux Linux apt repository
 
 MD5Sum:
- ccd5a81a62dadbf29fa4efdf7c449263 539 main/binary-i386/Packages
- a63b764e30602263a4acbfcf9d33d596 395 main/binary-i386/Packages.gz
+ 213189ab16a658af1221e247cee83f2d 539 main/binary-i386/Packages
+ 5861d7084fc399d72d2f787a249cc29c 393 main/binary-i386/Packages.gz
+ 213189ab16a658af1221e247cee83f2d 539 main/binary-all/Packages
+ 5861d7084fc399d72d2f787a249cc29c 393 main/binary-all/Packages.gz
 
 SHA1:
- 3bcf5bcecc905f3ca1f0c3fb77a03aa4d8dc2ab3 539 main/binary-i386/Packages
- 58933ae6a63ab7f48e0dbf64b96d3f6286faf9ef 395 main/binary-i386/Packages.gz
+ 2566c82af7550f22d32e620642b319368073c0f3 539 main/binary-i386/Packages
+ 9cb4b32bb78f978058144e2860f3dfbcdffe9dfe 393 main/binary-i386/Packages.gz
+ 2566c82af7550f22d32e620642b319368073c0f3 539 main/binary-all/Packages
+ 9cb4b32bb78f978058144e2860f3dfbcdffe9dfe 393 main/binary-all/Packages.gz
 
 SHA256:
- 889d7c64e5f2b3c5038fd407dfb273354824406d4863a971c363b52dc70c335f 539 main/binary-i386/Packages
- 7546ea19b0dab4dcebb5daf7266ce4e6e3ff5696ba1bebe45046f6a316e7871c 395 main/binary-i386/Packages.gz
+ 38e92799837744c96eac55cf5f69344bd33db6fc08aa7ca35f2beabc3041c7a5 539 main/binary-i386/Packages
+ 01d003bcecc708b56631e29cc09e948f9d7929895520f2f6f814b131702455eb 393 main/binary-i386/Packages.gz
+ 38e92799837744c96eac55cf5f69344bd33db6fc08aa7ca35f2beabc3041c7a5 539 main/binary-all/Packages
+ 01d003bcecc708b56631e29cc09e948f9d7929895520f2f6f814b131702455eb 393 main/binary-all/Packages.gz

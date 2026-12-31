@@ -187,13 +187,13 @@ Priority: optional
 Section: misc
 Maintainer: Pedro Jose Alvarez <pedrojosealvarezgutierrez2005-art@users.noreply.github.com>
 Architecture: all
-Version: 1.0-6
+Version: 1.0-7
 Description: Tux Linux overlay files (scripts, menu, config)
  Tux Linux 1.0 specific scripts, IceWM menu and configuration files.
 DPKGEOF
 else
 	# El ISO base ya trae la ficha de tux-linux: se pone al dia su version
-	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-6/' "$R/var/lib/dpkg/status"
+	sed -i '/^Package: tux-linux$/,/^$/ s/^Version: .*/Version: 1.0-7/' "$R/var/lib/dpkg/status"
 fi
 # Saneado de /var/lib/dpkg/status: quita lineas de Conffiles sin md5
 # (p. ej. " /etc/vdpau_wrapper.cfg"), que rompen dpkg y apt en el sistema vivo.

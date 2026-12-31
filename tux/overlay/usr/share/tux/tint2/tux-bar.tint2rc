@@ -70,7 +70,7 @@ border_color_pressed = #2e5256 190
 
 # Panel
 panel_items = LT:BC
-panel_size = 100% 168
+panel_size = 100% 100
 panel_margin = 0 0
 panel_padding = 6 10 4
 panel_background_id = 1
@@ -161,8 +161,6 @@ launcher_item_app = /usr/share/applications/tux-tienda.desktop
 launcher_item_app = /usr/share/applications/tux-terminal.desktop
 launcher_item_app = /usr/share/applications/tux-centro.desktop
 launcher_item_app = /usr/share/applications/tux-notificaciones.desktop
-launcher_item_app = /usr/share/applications/tux-red.desktop
-launcher_item_app = /usr/share/applications/tux-volumen.desktop
 launcher_item_app = /usr/share/applications/tux-salir.desktop
 
 # Clock

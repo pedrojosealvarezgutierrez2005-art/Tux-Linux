@@ -7,8 +7,8 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 El ISO esta en la seccion Releases.
 
-- MD5: cdacbdfad155563da68ce686b1c312dc
-- SHA-256: eebb6c45f2a2b5b578b02fed3bb545164a532c2f75be428923d7b800948aba6c
+- MD5: 52268ed6248979de8294f02017417ff6
+- SHA-256: 08ef4741775d3bc61222cc3cfbce272109c1ee3ae160bd6f2877389c182ca9d2
 - Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
 
 ## Como se construyo la ISO
@@ -55,8 +55,9 @@ El menu de arranque tiene cuatro opciones:
 
 ## Revision 2026-12-31: barra, menu, papelera y hora
 
-- Barra vertical mas ancha (168 px) con las tareas y su nombre (antes solo
-  iconos iguales de 40x40). La configuracion de tint2 sigue el orden completo
+- Barra vertical de 100 px con los lanzadores en una sola columna (uno debajo
+  de otro) y sin los de Red ni Volumen (siguen en Centro Tux y en el menu);
+  las tareas y su nombre caben en la barra. La configuracion de tint2 sigue el orden completo
   de campos de tint2 17: con campos que faltaban, las opciones del reloj y de
   las tareas se leian desplazadas y no funcionaban.
 - Clic derecho (escritorio y barra): menu util con Archivos, Papelera,
@@ -82,7 +83,7 @@ El menu de arranque tiene cuatro opciones:
 - Tienda Tux: cada programa del catalogo tiene su icono propio (26 iconos
   tux-app-*, dibujados por tools/tux-icons.py), en vez de repetir el icono
   de su categoria.
-- Paquete tux-linux 1.0-6 en el repo apt (lleva todos los cambios de esta
+- Paquete tux-linux 1.0-7 en el repo apt (lleva todos los cambios de esta
   revision: scripts nuevos, barra, menu, papelera, hora e iconos).
 
 ## Revision 2026-12-29 (segunda): Wi-Fi, raton, menu y comodidad
@@ -260,7 +261,7 @@ lleva Android y el Aspire One tiene 1 GB. Hacer un motor nuevo de Android
 Tux Linux incluye un repositorio apt propio (GitHub Pages).
 
 - URL del repo apt: https://pedrojosealvarezgutierrez2005-art.github.io/Tux-Linux
-- Paquete: tux-linux 1.0-6 (contiene los scripts y configuracion de Tux).
+- Paquete: tux-linux 1.0-7 (contiene los scripts y configuracion de Tux).
 
 Para actualizar:
 
