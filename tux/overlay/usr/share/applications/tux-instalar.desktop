@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Instalar Tux Linux
+Name[es]=Instalar Tux Linux
+Comment=Instala Tux Linux en el disco (CLI)
+Comment[es]=Instala Tux Linux en el disco (instalador de texto)
+Exec=/usr/local/bin/tux-terminal -e sudo /usr/local/bin/cli-installer
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupNotify=true
+NoDisplay=false

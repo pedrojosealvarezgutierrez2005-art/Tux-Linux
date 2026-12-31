@@ -5,11 +5,21 @@ Distro ligera basada en antiX-26.1 (Debian 13 trixie) para Acer Aspire One AOA15
 
 ## Descarga
 
-El ISO esta en la seccion Releases.
+Hay dos ISO en la seccion Releases:
 
-- MD5: 7ba0237d6b830ba597073dc47a21b4b2
-- SHA-256: a3f55abb83e06571ffdd2004836f6a8beb95cdc8c0f0e2b366b89ffafc9d63fe
-- Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386.iso
+- `Tux-Linux-1.0-i386-live.iso` (portable/en vivo): arranca desde USB/DVD, no
+toca el disco duro. No incluye instalador grafico.
+  MD5: 7ba0237d6b830ba597073dc47a21b4b2
+  SHA-256: a3f55abb83e06571ffdd2004836f6a8beb95cdc8c0f0e2b366b89ffafc9d63fe
+  Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386-live.iso
+
+- `Tux-Linux-1.0-i386-install.iso` (instalable): igual que la anterior, pero
+incluye el instalador de texto de antiX (cli-installer), accesible desde el
+menu como "Instalar Tux Linux". Permite instalar en el disco (incluyendo junto
+a un sistema existente, sin borrar datos, si se deja espacio libre).
+  MD5: 99c3cf36da63517e2d5f9bbaaa8cbfc0
+  SHA-256: b23a87ae5f1a7cb1a8d0df0a5261483f2c5c5b801637b68abe464aa9efd6654e
+  Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386-install.iso
 
 ## Como se construyo la ISO
 
