@@ -355,15 +355,15 @@ if [ ! -x "$R/usr/bin/geany" ]; then
 fi
 
 # 2g. Apps de oficina, PDF, video, imagenes y copia de seguridad ----------------
-# LibreOffice completo (suite de oficina), MuPDF (lector PDF ligero), VLC
-# (audio y video), gpicview (visor de imagenes) y rsync (tux-backup).
-log "Instalando LibreOffice, VLC, MuPDF, gpicview y rsync"
-if [ ! -x "$R/usr/bin/libreoffice" ] || [ ! -x "$R/usr/bin/vlc" ] || \
+# LibreOffice completo (suite de oficina), MuPDF (lector PDF ligero), mpv
+# (audio y video ligero), gpicview (visor de imagenes) y rsync (tux-backup).
+log "Instalando LibreOffice, mpv, MuPDF, gpicview y rsync"
+if [ ! -x "$R/usr/bin/libreoffice" ] || [ ! -x "$R/usr/bin/mpv" ] || \
    [ ! -x "$R/usr/bin/mupdf" ] || [ ! -x "$R/usr/bin/gpicview" ] || \
    [ ! -x "$R/usr/bin/rsync" ]; then
-    chroot_install "apps-install.log" libreoffice libreoffice-gtk3 libreoffice-l10n-es mupdf vlc gpicview rsync
+    chroot_install "apps-install.log" libreoffice libreoffice-gtk3 libreoffice-l10n-es mupdf mpv gpicview rsync
 fi
-for p in libreoffice vlc mupdf gpicview rsync; do
+for p in libreoffice mpv mupdf gpicview rsync; do
     if [ -x "$R/usr/bin/$p" ]; then echo "Disponible: $p"
     else echo "AVISO: $p no instalado (se puede instalar desde la Tienda Tux)"; fi
 done

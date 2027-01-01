@@ -9,16 +9,17 @@ Hay dos ISO en la seccion Releases:
 
 - `Tux-Linux-1.0-i386-live.iso` (portable/en vivo): arranca desde USB/DVD, no
 toca el disco duro. No incluye instalador grafico.
-  MD5: 7ba0237d6b830ba597073dc47a21b4b2
-  SHA-256: a3f55abb83e06571ffdd2004836f6a8beb95cdc8c0f0e2b366b89ffafc9d63fe
+  MD5: 9bdc1380109c1f51c40a6aa59ca177a0
+  SHA-256: 3935b66ab5eccaa61854ce7415751357f2b8d5969553e73e7061e903605d0af7
   Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386-live.iso
 
 - `Tux-Linux-1.0-i386-install.iso` (instalable): igual que la anterior, pero
 incluye el instalador de texto de antiX (cli-installer), accesible desde el
 menu como "Instalar Tux Linux". Permite instalar en el disco (incluyendo junto
 a un sistema existente, sin borrar datos, si se deja espacio libre).
-  MD5: 99c3cf36da63517e2d5f9bbaaa8cbfc0
-  SHA-256: b23a87ae5f1a7cb1a8d0df0a5261483f2c5c5b801637b68abe464aa9efd6654e
+  MD5: 9bdc1380109c1f51c40a6aa59ca177a0
+  SHA-256: 3935b66ab5eccaa61854ce7415751357f2b8d5969553e73e7061e903605d0af7
+  (Esta revision: las dos ISO son la misma imagen nueva, ~1,3 GB.)
   Descarga: https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux/releases/download/v1.0/Tux-Linux-1.0-i386-install.iso
 
 ## Como se construyo la ISO
@@ -69,7 +70,8 @@ El menu de arranque tiene cuatro opciones:
 ## Revision 2027-01-01: oficina, multimedia, ayuda y ahorro de bateria
 
 - LibreOffice completo (Writer, Calc, Impress, Draw, Base, Math) con interfaz
-  GTK3 y textos en español; MuPDF (lector de PDF ligero); VLC (audio y video);
+  GTK3 y textos en español; MuPDF (lector de PDF ligero); mpv (audio y video
+  ligero);
   gpicview (visor de imagenes). Todos en el menu y en el menu de clic derecho.
 - tux-backup: copia ~/Documentos a un USB montado con rsync (un clic, sin
   borrar datos del USB; crea Tux-Backup-AAAAMMDD-HHMM).
@@ -246,10 +248,10 @@ después de iniciar la sesión si `sonido=1` (valor por defecto). Generador:
 Entorno grafico: Xorg, IceWM, tint2 (barra), dunst (notificaciones), pcmanfm
 (gestor de archivos), conky (monitor del sistema, se puede apagar con Modo ligero).
 
-Oficina y multimedia: LibreOffice (suite completa), MuPDF (PDF), VLC (audio
+Oficina y multimedia: LibreOffice (suite completa), MuPDF (PDF), mpv (audio
 y video), gpicview (imagenes).
 
-Aplicaciones Tux: Calculadora, Tienda (70 776 paquetes), Asistente, Tux Enlace,
+Aplicaciones Tux: Calculadora, Tienda (69 194 paquetes), Asistente, Tux Enlace,
 Centro de control, Terminal, Captura de pantalla, Navegador (Falkon),
 Administrador de archivos, Copia de seguridad (USB), Ayuda, Bienvenida.
 
@@ -270,7 +272,7 @@ Medido en QEMU con 1024 MB de RAM:
 | Tux Linux 1.0 (con Conky) | ~222 MB |
 | Tux Linux 1.0 (Conky apagado) | ~219 MB |
 
-CPU objetivo: Intel Atom N270 (32 bits). ISO final: 916 MB.
+CPU objetivo: Intel Atom N270 (32 bits). ISO final: ~1,3 GB (con LibreOffice, mpv y Falkon).
 
 ![Escritorio de Tux Linux](screenshots/escritorio.png)
 

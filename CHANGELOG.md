@@ -31,7 +31,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Suite LibreOffice completa (con libreoffice-gtk3 y libreoffice-l10n-es).
-- MuPDF (lector de PDF ligero), VLC (audio y vídeo), gpicview (visor de imágenes).
+- MuPDF (lector de PDF ligero), mpv (audio y vídeo ligero), gpicview (visor de imágenes).
 - `tux-backup`: copia ~/Documentos a un USB con rsync.
 - Ayuda sin Internet en `/usr/share/tux/ayuda` (HTML) y lanzador `tux-ayuda`.
 - `tux-bateria`: perfil de CPU automático según la corriente (ahorro con batería).

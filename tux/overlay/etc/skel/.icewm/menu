@@ -7,7 +7,7 @@ prog "Calculadora" "tux-calculadora" galculator
 prog "Documentos (LibreOffice)" "tux-editor" libreoffice --nologo
 prog "PDF (MuPDF)" "tux-app-evince" mupdf
 prog "Imágenes (gpicview)" "tux-app-gpicview" gpicview
-prog "Vídeo y música (VLC)" "tux-app-vlc" vlc
+prog "Vídeo y música (mpv)" "tux-multimedia" mpv --player-operation-mode=pseudo-gui
 prog "Captura de pantalla" "tux-captura" /usr/local/bin/tux-captura
 separator
 menu "Programas" "tux-menu" {

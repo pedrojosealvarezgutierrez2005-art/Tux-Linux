@@ -5,7 +5,7 @@ Base: antiX-26.1 386-core (Debian 13 trixie, sin systemd, runit, kernel 5.10).
 Escritorio propio: IceWM + barra vertical tint2 + dock superior oculto,
 Tux Menú (estilo Windows 10), Centro Tux, Notificaciones, PCManFM con
 iconos TuxIcons, navegador Falkon y red con ConnMan. Oficina: LibreOffice;
-PDF: MuPDF; imagen: gpicview; audio y video: VLC. Ayuda sin Internet en
+PDF: MuPDF; imagen: gpicview; audio y video: mpv. Ayuda sin Internet en
 /usr/share/tux/ayuda (menu: Ayuda).
 
 Cómo arrancar

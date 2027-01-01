@@ -25,16 +25,18 @@ W = "/tmp/antix"
 
 
 def main():
-    lists = sys.argv[1] if len(sys.argv) > 1 else os.path.join(W, "apt", "live-lists")
+    lists = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(W, "apt", "live-lists")
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         ROOT, "tux", "overlay", "usr", "share", "tux", "tienda", "indice.txt.gz")
-    A = os.path.join(W, "apt")
+    # El directorio de trabajo es el padre de apt/ (listas = W/apt/live-lists)
+    A = os.path.dirname(os.path.abspath(lists))
+    w = os.path.dirname(A)
     src = os.path.join(A, "sources-live.list")
     if not os.path.isfile(src):
         # Mismas fuentes que el sistema vivo, sin [signed-by=...] (las claves
         # se pasan aparte con Dir::Etc::trustedparts)
         lines = []
-        for f in sorted(glob.glob(os.path.join(W, "rootfs/etc/apt/sources.list.d/*.list"))):
+        for f in sorted(glob.glob(os.path.join(w, "rootfs/etc/apt/sources.list.d/*.list"))):
             for l in open(f, encoding="utf-8", errors="replace"):
                 l = l.strip()
                 if not l or l.startswith("#"):
@@ -44,7 +46,7 @@ def main():
         with open(src, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
         os.chmod(src, 0o644)
-    root = os.path.join(W, "rootfs")
+    root = os.path.join(w, "rootfs")
     cmd = ["apt-cache",
            "-o", "Dir::State=%s/state" % A,
            "-o", "Dir::State::status=%s/var/lib/dpkg/status" % root,
