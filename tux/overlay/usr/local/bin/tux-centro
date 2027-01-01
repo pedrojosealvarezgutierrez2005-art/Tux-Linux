@@ -890,7 +890,7 @@ class Centro(Gtk.Window):
 
         tips = [
             "Sin compositor, sin efectos y sin gestor de sesiones pesado.",
-            "Navegador NetSurf, gestor PCManFM y terminal LXTerminal: programas pequeños.",
+            "Navegador Falkon, gestor PCManFM y terminal LXTerminal: programas pequeños.",
             "Dock superior apagado de serie (se enciende en Centro Tux si lo quieres).",
             "Solo lo básico; la Tienda Tux instala más programas cuando los necesites.",
             "Sin Bluetooth, impresoras, samba ni servicios que no uses.",
@@ -1012,7 +1012,7 @@ class Centro(Gtk.Window):
             ("Procesador", T.cpu_model()),
             ("Memoria", "%.0f MB" % total),
             ("Escritorio", "IceWM + barra tint2 + dock oculto + Centro Tux"),
-            ("Navegador", "NetSurf (ligero)"),
+            ("Navegador", "Falkon (abre todas las webs)"),
             ("Archivos", "PCManFM con TuxIcons"),
             ("Tienda", "Tienda Tux (APT: instalar y quitar programas)"),
             ("Red", "ConnMan + wpa_supplicant"),

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=VLC
+Name[es]=VLC
+Comment=Reproductor de audio y vídeo
+Comment[es]=Reproductor de audio y vídeo
+Exec=vlc --no-video-title-show %U
+Icon=tux-app-vlc
+Terminal=false
+Categories=AudioVideo;Player;
+StartupNotify=true

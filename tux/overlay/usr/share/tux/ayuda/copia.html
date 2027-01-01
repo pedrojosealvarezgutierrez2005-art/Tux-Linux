@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Copia de seguridad - Ayuda de Tux Linux</title>
+<link rel="stylesheet" href="style.css"></head>
+<body><main>
+<nav>
+<a href="index.html">Inicio</a>
+<a href="atajos.html">Atajos de teclado</a>
+<a href="internet.html">Internet y Wi-Fi</a>
+<a href="programas.html">Programas</a>
+<a href="copia.html">Copia de seguridad</a>
+<a href="actualizaciones.html">Actualizaciones</a>
+<a href="instalacion.html">Instalación</a>
+</nav>
+<h1>Copia de seguridad (USB)</h1>
+<p><b>tux-backup</b> copia tu carpeta <code>~/Documentos</code> a un USB con un clic.</p>
+
+<h2>Pasos</h2>
+<ol>
+<li>Conecta el USB y espera a que aparezca montado.</li>
+<li>Abre Tux Menú → Programas → <b>Copia de seguridad (USB)</b>.
+También está en el menú de clic derecho del escritorio.</li>
+<li>El script crea en el USB una carpeta <code>Tux-Backup-AAAAMMDD-HHMM</code>
+y copia dentro tus documentos.</li>
+<li>Al terminar sale una notificación con la ruta.</li>
+</ol>
+
+<h2>Buenas prácticas</h2>
+<ul>
+<li>No borra nada del USB: cada copia va en su propia carpeta con fecha.</li>
+<li>Si el USB está lleno, sale un aviso de error. Usa un USB con más espacio.</li>
+<li>También puedes guardar una copia manualmente con Archivos: arrastra tu carpeta Documentos al USB.</li>
+<li>Desde terminal: <code>tux-backup /ruta/del/usb</code></li>
+</ul>
+<footer>Tux Linux 1.0</footer>
+</main></body></html>

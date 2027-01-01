@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Copia de seguridad (USB)
+Name[es]=Copia de seguridad (USB)
+Comment=Copia Documentos a un USB
+Comment[es]=Copia Documentos a un USB
+Exec=/usr/local/bin/tux-backup
+Icon=tux-archivos
+Terminal=false
+Categories=Utility;Archiving;
+StartupNotify=false

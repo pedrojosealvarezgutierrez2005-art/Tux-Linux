@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Visor de PDF
+Name[es]=Visor de PDF
+Comment=Lector de PDF ligero (MuPDF)
+Comment[es]=Lector de PDF ligero (MuPDF)
+Exec=mupdf %f
+Icon=tux-app-evince
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupNotify=true

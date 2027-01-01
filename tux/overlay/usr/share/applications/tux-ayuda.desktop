@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ayuda
+Name[es]=Ayuda
+Comment=Guía de Tux Linux sin Internet
+Comment[es]=Guía de Tux Linux sin Internet
+Exec=/usr/local/bin/tux-ayuda
+Icon=tux-ayuda
+Terminal=false
+Categories=Help;
+StartupNotify=true

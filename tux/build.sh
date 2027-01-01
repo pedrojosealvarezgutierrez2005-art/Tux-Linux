@@ -7,7 +7,7 @@
 #   /tmp/antix/iso-tree/                      ISO extraido (sin antiX/linuxfs)
 #   /tmp/antix/rootfs/                        sistema antiX + paquetes del
 #                                             escritorio Tux (Xorg, IceWM, tint2,
-#                                             jgmenu, conky, pcmanfm, netsurf,
+#                                             jgmenu, conky, pcmanfm, falkon,
 #                                             connman, dunst, python3-gi...)
 #   /tmp/antix/host-tools/                    herramientas amd64 para generar
 #                                             caches (gdk-pixbuf, iconos, mime)
@@ -32,6 +32,41 @@ T64="$W/host-tools"
 LD64="$T64/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
 LP64="$T64/usr/lib/x86_64-linux-gnu:$T64/lib/x86_64-linux-gnu"
 tool64() { env -i PATH=/usr/bin:/bin HOME=/tmp "$LD64" --library-path "$LP64" "$@"; }
+
+# 0. ISO base: descarga y verificacion SHA-256 (build reproducible) --------------
+# Si la ISO oficial no esta en el directorio de trabajo, se descarga de un
+# espejo de antiX. Siempre se comprueba su SHA-256; si no coincide, el build
+# se detiene (asi todos los builds parten de la misma ISO).
+BASE_ISO="antiX-26.1_386-core.iso"
+BASE_SHA256="5e07ed85acba1d2c33a7e41b089e80ce203eeb11d81af8c830e64e2e058ead7e"
+BASE_URLS="
+https://sourceforge.net/projects/antix-linux/files/Final/antiX-26.1/${BASE_ISO}/download
+https://ftp.cica.es/mirrors/Linux/MX-ISOs/ANTIX/Final/antiX-26.1/${BASE_ISO}
+https://mirror.it.ubc.ca/mxlinux-iso/ANTIX/Final/antiX-26.1/${BASE_ISO}
+"
+mkdir -p "$W"
+if [ ! -f "$W/$BASE_ISO" ]; then
+	log "Descargando la ISO base: $BASE_ISO"
+	for url in $BASE_URLS; do
+		if command -v curl >/dev/null 2>&1; then
+			curl -fL --retry 2 -o "$W/$BASE_ISO.part" "$url" && break
+		elif command -v wget >/dev/null 2>&1; then
+			wget -t 2 -O "$W/$BASE_ISO.part" "$url" && break
+		fi
+		rm -f "$W/$BASE_ISO.part"
+	done
+	if [ ! -f "$W/$BASE_ISO.part" ]; then
+		echo "ERROR: no se pudo descargar $BASE_ISO"
+		exit 1
+	fi
+	mv "$W/$BASE_ISO.part" "$W/$BASE_ISO"
+fi
+log "Verificando el SHA-256 de la ISO base"
+if ! echo "$BASE_SHA256  $W/$BASE_ISO" | sha256sum -c -; then
+	echo "ERROR: $W/$BASE_ISO no coincide con el SHA-256 esperado ($BASE_SHA256)."
+	echo "Borra el fichero y vuelve a ejecutar el build para descargarlo de nuevo."
+	exit 1
+fi
 
 [ -d "$R/usr" ] || { echo "Falta el sistema base en $R"; exit 1; }
 [ -f "$W/isolinux-extract/usr/lib/ISOLINUX/isohdpfx.bin" ] || {
@@ -308,15 +343,30 @@ fi
 if [ -x "$R/usr/bin/falkon" ]; then
     echo "Falkon disponible en el rootfs"
 else
-    echo "AVISO: Falkon no instalado; tux-navegador usara NetSurf"
+    echo "AVISO: Falkon no instalado; tux-navegador avisara y abrira la Tienda"
 fi
 
-# 2f. Kit de desarrollo ligero + diccionarios britanicos -----------------------
+# 2f. Kit de desarrollo ligero + diccionarios en espanol ----------------------
+# Sin python3-venv ni tmux (se pueden instalar desde la Tienda Tux).
 log "Instalando kit de desarrollo ligero (geany, git, python3, ...)"
 if [ ! -x "$R/usr/bin/geany" ]; then
-    chroot_install "devtools-install.log" geany git python3 python3-venv curl wget tmux hunspell-es aspell-es
+    chroot_install "devtools-install.log" geany git python3 curl wget hunspell-es aspell-es
     chroot_install "neofetch-install.log" neofetch
 fi
+
+# 2g. Apps de oficina, PDF, video, imagenes y copia de seguridad ----------------
+# LibreOffice completo (suite de oficina), MuPDF (lector PDF ligero), VLC
+# (audio y video), gpicview (visor de imagenes) y rsync (tux-backup).
+log "Instalando LibreOffice, VLC, MuPDF, gpicview y rsync"
+if [ ! -x "$R/usr/bin/libreoffice" ] || [ ! -x "$R/usr/bin/vlc" ] || \
+   [ ! -x "$R/usr/bin/mupdf" ] || [ ! -x "$R/usr/bin/gpicview" ] || \
+   [ ! -x "$R/usr/bin/rsync" ]; then
+    chroot_install "apps-install.log" libreoffice libreoffice-gtk3 libreoffice-l10n-es mupdf vlc gpicview rsync
+fi
+for p in libreoffice vlc mupdf gpicview rsync; do
+    if [ -x "$R/usr/bin/$p" ]; then echo "Disponible: $p"
+    else echo "AVISO: $p no instalado (se puede instalar desde la Tienda Tux)"; fi
+done
 
 # 3. Menu de escritorio limpio: solo se ven las apps de Tux de serie. Las demas
 # (herramientas de antiX, conky, tint2, pcmanfm...) quedan ocultas. Lo que se

@@ -4,6 +4,10 @@ prog "Papelera" "user-trash" /usr/local/bin/tux-papelera
 prog "Navegador" "tux-navegador" /usr/local/bin/tux-navegador
 prog "Terminal" "tux-terminal" /usr/local/bin/tux-terminal
 prog "Calculadora" "tux-calculadora" galculator
+prog "Documentos (LibreOffice)" "tux-editor" libreoffice --nologo
+prog "PDF (MuPDF)" "tux-app-evince" mupdf
+prog "Imágenes (gpicview)" "tux-app-gpicview" gpicview
+prog "Vídeo y música (VLC)" "tux-app-vlc" vlc
 prog "Captura de pantalla" "tux-captura" /usr/local/bin/tux-captura
 separator
 menu "Programas" "tux-menu" {
@@ -16,6 +20,8 @@ menu "Programas" "tux-menu" {
   prog "Modo enfoque" "tux-ligero" /usr/local/bin/tux-enfoque
   separator
   prog "Ajustar la hora y la fecha" "tux-notificaciones" /usr/local/bin/tux-hora
+  prog "Copia de seguridad (USB)" "tux-archivos" /usr/local/bin/tux-backup
+  prog "Ayuda" "tux-ayuda" /usr/local/bin/tux-ayuda
   prog "Vaciar la papelera" "user-trash-full" /usr/local/bin/tux-papelera --vaciar
 }
 separator

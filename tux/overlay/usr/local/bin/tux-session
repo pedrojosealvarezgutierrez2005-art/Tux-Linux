@@ -13,7 +13,15 @@ mkdir -p "$HOME/.config/tux"
 # Fondo de pantalla y cursor
 /usr/local/bin/tux-fondo-hora >/dev/null 2>&1
 xsetroot -cursor_name left_ptr >/dev/null 2>&1
-xset s off -dpms s noblank >/dev/null 2>&1
+# Ahorro de bateria: apaga la pantalla a los 2 minutos de inactividad
+xset s 120 120 >/dev/null 2>&1
+xset dpms 120 120 120 >/dev/null 2>&1
+
+# Perfil de ahorro con bateria (cpufreq): ahorro sin corriente,
+# equilibrado con corriente. Revisa cada 60 s por si se enchufa o desenchufa.
+if [ "$(getconf bateria)" != "0" ] && [ -x /usr/local/bin/tux-bateria ]; then
+	/usr/local/bin/tux-bateria --bucle >/dev/null 2>&1 &
+fi
 
 # Fondo segun la hora (amanecer, dia, noche): se actualiza solo cada 10 min
 if [ "$(getconf fondo_hora)" != "0" ] && [ "$(getconf ligero)" != "1" ]; then

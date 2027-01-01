@@ -1,0 +1,43 @@
+#!/bin/sh
+# Tux Linux 1.0 - perfil de ahorro de bateria (cpufreq).
+# Con bateria (sin corriente) pone el gobernador "ahorro"; con corriente
+# vuelve a "equilibrado". Usa tux-energia-perfil.
+# Uso: tux-bateria            aplica ahora el perfil que toca
+#      tux-bateria --bucle    revisa cada 60 s y aplica al cambiar
+PATH=/usr/local/bin:/usr/bin:/bin
+export PATH
+
+# Devuelve 1 (con corriente), 0 (con bateria) o "" (sin datos)
+estado() {
+	for f in /sys/class/power_supply/AC*/online /sys/class/power_supply/ADP*/online \
+	         /sys/class/power_supply/ACAD/online; do
+		if [ -r "$f" ]; then
+			cat "$f" 2>/dev/null
+			return 0
+		fi
+	done
+	echo ""
+}
+
+aplica() {
+	case "$(estado)" in
+		0) /usr/local/bin/tux-energia-perfil ahorro >/dev/null 2>&1 ;;
+		1) /usr/local/bin/tux-energia-perfil equilibrado >/dev/null 2>&1 ;;
+		# Sin datos de corriente: ahorro por defecto (equipo antiguo)
+		*) /usr/local/bin/tux-energia-perfil ahorro >/dev/null 2>&1 ;;
+	esac
+}
+
+if [ "$1" = "--bucle" ]; then
+	ULTIMO=""
+	while true; do
+		E="$(estado)"
+		if [ "$E" != "$ULTIMO" ]; then
+			aplica
+			ULTIMO="$E"
+		fi
+		sleep 60
+	done
+fi
+aplica
+exit 0

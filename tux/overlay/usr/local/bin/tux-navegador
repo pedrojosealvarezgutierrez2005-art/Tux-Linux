@@ -1,7 +1,7 @@
 #!/bin/sh
-# Tux Linux: navegador web ultraligero.
-# Preferimos Falkon (QtWebEngine) si esta instalado; si no, caemos a
-# NetSurf, que usa muchisima menos RAM y arranca al instante.
+# Tux Linux: navegador web.
+# Usa Falkon (QtWebEngine, 32 bits): es el navegador ligero que abre todas
+# las webs modernas. NetSurf se retiro porque no abre muchas paginas.
 # Las opciones de Chromium reducen el consumo de RAM y CPU en un Atom.
 PATH=/usr/local/bin:/usr/bin:/bin
 export PATH
@@ -16,5 +16,7 @@ if command -v falkon >/dev/null 2>&1; then
     exec falkon "$@"
 fi
 
-# Alternativa ultraligera si Falkon no esta instalado.
-exec netsurf-gtk "$@"
+# Sin Falkon: avisar y abrir la Tienda Tux para instalarlo.
+notify-send -a "Tux Linux" -i tux-navegador "Navegador no instalado" \
+    "Instala Falkon desde la Tienda Tux." >/dev/null 2>&1
+exec /usr/local/bin/tux-tienda --buscar=falkon

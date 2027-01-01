@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tux Linux 1.0 - ayuda sin Internet: abre la guia local en el navegador.
+exec /usr/local/bin/tux-navegador "file:///usr/share/tux/ayuda/index.html"

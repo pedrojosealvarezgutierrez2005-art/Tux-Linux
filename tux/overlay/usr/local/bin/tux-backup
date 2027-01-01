@@ -1,0 +1,56 @@
+#!/bin/sh
+# Tux Linux 1.0 - copia de seguridad de Documentos a un USB (con rsync).
+# Uso: tux-backup              busca un USB montado y copia alli
+#      tux-backup /ruta/dest  copia en la carpeta indicada
+# Crea DESTINO/Tux-Backup-AAAAMMDD-HHMM con el contenido de ~/Documentos.
+# No borra datos del USB: cada copia va en su propia carpeta con fecha.
+PATH=/usr/local/bin:/usr/bin:/bin
+export PATH
+
+ORIGEN="$HOME/Documentos"
+[ -d "$ORIGEN" ] || ORIGEN="$HOME"
+
+DESTINO="$1"
+if [ -z "$DESTINO" ]; then
+	# Puntos de montaje de USB bajo /media y /run/media grabables
+	for m in $(awk '$2 ~ /^\/(media|run\/media)\// {print $2}' /proc/mounts 2>/dev/null); do
+		if [ -d "$m" ] && [ -w "$m" ]; then
+			DESTINO="$m"
+			break
+		fi
+	done
+fi
+
+if [ -z "$DESTINO" ]; then
+	notify-send -a "Tux Linux" -i tux-archivos "Copia de seguridad" \
+		"Conecta un USB y vuelve a intentarlo." >/dev/null 2>&1
+	exit 1
+fi
+
+if ! command -v rsync >/dev/null 2>&1; then
+	notify-send -a "Tux Linux" -i tux-tienda "Copia de seguridad" \
+		"Falta rsync. Instalalo desde la Tienda Tux." >/dev/null 2>&1
+	exit 1
+fi
+
+if [ ! -d "$DESTINO" ] || [ ! -w "$DESTINO" ]; then
+	notify-send -a "Tux Linux" -i tux-archivos "Copia de seguridad" \
+		"El destino no existe o no se puede escribir: $DESTINO" >/dev/null 2>&1
+	exit 1
+fi
+
+CARPETA="$DESTINO/Tux-Backup-$(date +%Y%m%d-%H%M)"
+mkdir -p "$CARPETA" || exit 1
+
+notify-send -a "Tux Linux" -i tux-archivos "Copia de seguridad" \
+	"Copiando Documentos en $CARPETA..." >/dev/null 2>&1
+
+if rsync -a --info=progress2 "$ORIGEN/" "$CARPETA/" >/dev/null 2>&1; then
+	notify-send -a "Tux Linux" -i tux-archivos "Copia de seguridad terminada" \
+		"Guardada en $CARPETA" >/dev/null 2>&1
+	exit 0
+fi
+
+notify-send -a "Tux Linux" -i tux-archivos "Error en la copia de seguridad" \
+	"No se pudo copiar en $CARPETA. Mira si el USB esta lleno." >/dev/null 2>&1
+exit 1

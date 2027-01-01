@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Visor de imágenes
+Name[es]=Visor de imágenes
+Comment=Ver imágenes (gpicview)
+Comment[es]=Ver imágenes (gpicview)
+Exec=gpicview %F
+Icon=tux-app-gpicview
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/jpeg;image/png;image/gif;image/bmp;image/webp;
+StartupNotify=true

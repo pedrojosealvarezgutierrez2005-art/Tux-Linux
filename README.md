@@ -28,6 +28,9 @@ de la ISO oficial de antiX-26.1 386-core con un script propio: tux/build.sh.
 
 Pasos principales del script:
 
+0. Se descarga la ISO oficial antiX-26.1 386-core (si no esta ya) y se verifica
+   su SHA-256 (`5e07ed85acba1d2c33a7e41b089e80ce203eeb11d81af8c830e64e2e058ead7e`);
+   si no coincide, el build se detiene.
 1. Se parte del sistema base antiX (rootfs) y se cambia el usuario demo a tux.
 2. Se recortan programas no basicos (xarchiver, mousepad, jgmenu, gvfs/udisks2,
    gnupg, etc.) usando tools/tux-recorte.py; la Calculadora se mantiene.
@@ -62,6 +65,26 @@ El menu de arranque tiene cuatro opciones:
 - Tux Linux 1.0 - consola (sin escritorio): consola de texto (usuario tux,
   contrasena live) para diagnosticos.
 - Comprobar la memoria (memtest).
+
+## Revision 2027-01-01: oficina, multimedia, ayuda y ahorro de bateria
+
+- LibreOffice completo (Writer, Calc, Impress, Draw, Base, Math) con interfaz
+  GTK3 y textos en español; MuPDF (lector de PDF ligero); VLC (audio y video);
+  gpicview (visor de imagenes). Todos en el menu y en el menu de clic derecho.
+- tux-backup: copia ~/Documentos a un USB montado con rsync (un clic, sin
+  borrar datos del USB; crea Tux-Backup-AAAAMMDD-HHMM).
+- Ayuda sin Internet en /usr/share/tux/ayuda (HTML): inicio, atajos, Internet
+  y Wi-Fi, programas, copia de seguridad, actualizaciones e instalacion.
+  Se abre desde el menu (Ayuda) o con `tux-ayuda`.
+- Navegador: solo Falkon (abre todas las webs). NetSurf se retira; si Falkon
+  no esta, tux-navegador avisa y abre la Tienda Tux.
+- Ahorro de bateria: tux-bateria aplica el perfil de CPU "ahorro" cuando el
+  equipo va con bateria y "equilibrado" con corriente (revisa cada 60 s).
+  La pantalla se apaga a los 2 minutos de inactividad (xset dpms).
+  Se puede desactivar con bateria=0 en ~/.config/tux/tux.conf.
+- Kit de desarrollo sin python3-venv ni tmux (se instalan desde la Tienda).
+- build.sh descarga la ISO base antiX y comprueba su SHA-256 siempre.
+- Paquete tux-linux 1.0-8 en el repo apt.
 
 ## Revision 2026-12-31: barra, menu, papelera y hora
 
@@ -189,6 +212,13 @@ con Wine.
 - Comprobado en QEMU: teclado, raton, Ctrl+Alt+T, Ctrl+Alt+F2, modo seguro y
   consola. En el Acer real falta confirmarlo.
 
+## Ahorro de bateria
+
+- Perfil de CPU automatico (tux-bateria): "ahorro" con bateria y
+  "equilibrado" con corriente. Tambien se cambia a mano en Centro Tux -> Energia.
+- La pantalla se apaga a los 2 minutos de inactividad.
+- Para desactivarlo: pon `bateria=0` en `~/.config/tux/tux.conf`.
+
 ## Atajos de teclado
 
 Tux Linux trae atajos estilo Windows y propios de Tux (IceWM):
@@ -216,16 +246,19 @@ después de iniciar la sesión si `sonido=1` (valor por defecto). Generador:
 Entorno grafico: Xorg, IceWM, tint2 (barra), dunst (notificaciones), pcmanfm
 (gestor de archivos), conky (monitor del sistema, se puede apagar con Modo ligero).
 
+Oficina y multimedia: LibreOffice (suite completa), MuPDF (PDF), VLC (audio
+y video), gpicview (imagenes).
+
 Aplicaciones Tux: Calculadora, Tienda (70 776 paquetes), Asistente, Tux Enlace,
-Centro de control, Terminal, Captura de pantalla, Navegador (NetSurf),
-Administrador de archivos, Bienvenida.
+Centro de control, Terminal, Captura de pantalla, Navegador (Falkon),
+Administrador de archivos, Copia de seguridad (USB), Ayuda, Bienvenida.
 
 Windows: Wine 10.0 (32 bits, recortado: sin Direct3D ni juegos 3D) con el lanzador tux-exe para programas .exe.
 
 Sistema: ConnMan (red), zRAM (swap comprimido), sudo, bash, python3, apt.
 
 Lo que NO se incluye por defecto (se instala desde la Tienda): xarchiver,
-mousepad, jgmenu, gvfs/udisks2, gnupg, correctores ortograficos.
+mousepad, jgmenu, gvfs/udisks2, gnupg, python3-venv, tmux.
 
 ## Rendimiento en Acer Aspire One AOA150
 

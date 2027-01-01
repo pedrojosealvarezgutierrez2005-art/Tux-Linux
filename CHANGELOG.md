@@ -29,6 +29,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Planned
-- Fase 4: profesionalización del proyecto (README, CHANGELOG, GitHub Projects).
-- Mejoras de rendimiento y nuevas herramientas.
+### Added
+- Suite LibreOffice completa (con libreoffice-gtk3 y libreoffice-l10n-es).
+- MuPDF (lector de PDF ligero), VLC (audio y vídeo), gpicview (visor de imágenes).
+- `tux-backup`: copia ~/Documentos a un USB con rsync.
+- Ayuda sin Internet en `/usr/share/tux/ayuda` (HTML) y lanzador `tux-ayuda`.
+- `tux-bateria`: perfil de CPU automático según la corriente (ahorro con batería).
+- `build.sh` descarga la ISO base antiX-26.1 386-core y verifica su SHA-256.
+
+### Changed
+- Navegador: solo Falkon (abre todas las webs); se retira NetSurf.
+- La pantalla se apaga a los 2 minutos de inactividad.
+- Kit de desarrollo sin python3-venv ni tmux.
