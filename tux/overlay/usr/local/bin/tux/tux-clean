@@ -1,0 +1,15 @@
+#!/bin/sh
+# Tux Linux: clean APT cache and temporary files.
+# Messages in British English.
+
+echo "Cleaning APT cache..."
+apt-get clean
+apt-get autoremove -y 2>/dev/null || true
+
+echo "Removing temporary files..."
+rm -rf /tmp/* /var/tmp/* 2>/dev/null || true
+
+echo "Clearing thumbnail cache..."
+rm -rf /home/*/.cache/thumbnails/* 2>/dev/null || true
+
+echo "Done. System cleaned."

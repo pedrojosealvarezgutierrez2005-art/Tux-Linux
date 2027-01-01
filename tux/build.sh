@@ -229,7 +229,7 @@ if fixed:
 PY
 
 # Permisos de ejecutables
-chmod 755 "$R"/usr/local/bin/tux-* "$R"/etc/sv/connman/run "$R"/etc/sv/getty-tty1/run "$R"/etc/sv/tux-zram/run
+chmod 755 "$R"/usr/local/bin/tux-* "$R"/usr/local/bin/tux/* "$R"/etc/sv/connman/run "$R"/etc/sv/getty-tty1/run "$R"/etc/sv/tux-zram/run
 chmod 755 "$R/etc/skel/.xinitrc" "$R/etc/skel/.profile" 2>/dev/null || true
 chmod 440 "$R/etc/sudoers.d/tux"
 # Xorg.wrap (xserver-xorg-legacy) setuid root: solo lo usa el modo seguro de
@@ -252,6 +252,72 @@ for b in "$R/usr/bin/sudo" "$R/usr/bin/su" "$R/usr/bin/passwd" "$R/usr/bin/mount
 	if [ ! -u "$b" ]; then echo "ERROR: $b pierde el bit setuid"; exit 1; fi
 done
 
+HOST_ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
+
+# Funcion auxiliar: instala paquetes en el rootfs via chroot (solo si el host
+# es i386 y chroot funciona). Monta proc/dev/sys y gestiona resolv.conf.
+chroot_install() {
+    local logfile="/tmp/antix/$1"; shift
+    local pkgs="$*"
+    if [ "$HOST_ARCH" != "i386" ] && [ "$HOST_ARCH" != "i686" ]; then
+        echo "AVISO: host no es i386; no se instala: $pkgs"
+        return 0
+    fi
+    if ! chroot "$R" /bin/true >/dev/null 2>&1; then
+        echo "AVISO: chroot no funciona; no se instala: $pkgs"
+        return 0
+    fi
+    local resolv_target=""
+    if [ -L "$R/etc/resolv.conf" ]; then
+        resolv_target="$(readlink "$R/etc/resolv.conf")"
+        rm -f "$R/etc/resolv.conf"
+    fi
+    [ -f /etc/resolv.conf ] && cp -L /etc/resolv.conf "$R/etc/resolv.conf" 2>/dev/null || true
+    mkdir -p "$R/proc" "$R/dev" "$R/sys"
+    mount --bind /proc "$R/proc" 2>/dev/null || true
+    mount --bind /dev "$R/dev" 2>/dev/null || true
+    mount --bind /sys "$R/sys" 2>/dev/null || true
+    if DEBIAN_FRONTEND=noninteractive chroot "$R" apt-get install -y --no-install-recommends $pkgs \
+        >"$logfile" 2>&1; then
+        echo "Instalado: $pkgs"
+    else
+        echo "AVISO: primer intento fallo; actualizando listas de apt"
+        DEBIAN_FRONTEND=noninteractive chroot "$R" apt-get update >>"$logfile" 2>&1 || true
+        if DEBIAN_FRONTEND=noninteractive chroot "$R" apt-get install -y --no-install-recommends $pkgs \
+            >>"$logfile" 2>&1; then
+            echo "Instalado tras apt-get update: $pkgs"
+        else
+            echo "AVISO: no se pudo instalar: $pkgs (ver $logfile)"
+        fi
+    fi
+    umount "$R/sys" 2>/dev/null || true
+    umount "$R/dev" 2>/dev/null || true
+    umount "$R/proc" 2>/dev/null || true
+    rm -f "$R/etc/resolv.conf"
+    [ -n "$resolv_target" ] && ln -s "$resolv_target" "$R/etc/resolv.conf"
+    return 0
+}
+
+mkdir -p /tmp/antix
+
+# 2e. Navegador Falkon (ultraligero) en el rootfs -----------------------------
+log "Comprobando/instalando Falkon (navegador ultraligero)"
+if [ ! -x "$R/usr/bin/falkon" ]; then
+    chroot_install "falkon-install.log" falkon
+fi
+if [ -x "$R/usr/bin/falkon" ]; then
+    echo "Falkon disponible en el rootfs"
+else
+    echo "AVISO: Falkon no instalado; tux-navegador usara NetSurf"
+fi
+
+# 2f. Kit de desarrollo ligero + diccionarios britanicos -----------------------
+log "Instalando kit de desarrollo ligero (geany, git, python3, ...)"
+if [ ! -x "$R/usr/bin/geany" ]; then
+    chroot_install "devtools-install.log" geany git python3 python3-venv curl wget tmux hunspell-en-gb aspell-en-gb
+    chroot_install "neofetch-install.log" neofetch
+fi
+
 # 3. Menu de escritorio limpio: solo se ven las apps de Tux de serie. Las demas
 # (herramientas de antiX, conky, tint2, pcmanfm...) quedan ocultas. Lo que se
 # instale con la Tienda Tux aparece solo en el menu.
@@ -269,7 +335,7 @@ ln -sfn ../../../sv/connman "$R/etc/runit/runsvdir/default/connman"
 # consola y los dispositivos de entrada. Sin seatd, el escritorio sale pero el
 # teclado y el raton no responden y Ctrl+Alt+F2 no funciona.
 ln -sfn ../../../sv/seatd "$R/etc/runit/runsvdir/default/seatd"
-# Swap comprimido (zram + lz4): 256 MiB que ocupan ~2-3 veces menos RAM
+# Swap comprimido (zram + lz4): ~512 MiB (50 % de la RAM) que ocupan ~2-3 veces menos RAM
 ln -sfn ../../../sv/tux-zram "$R/etc/runit/runsvdir/default/tux-zram"
 rm -f "$R/etc/runit/runsvdir/default/dhcpcd"
 chmod 755 "$R/etc/sv/connman/run" "$R/etc/sv/getty-tty1/run" "$R/etc/sv/tux-zram/run"
@@ -277,6 +343,17 @@ chmod 755 "$R/etc/sv/connman/run" "$R/etc/sv/getty-tty1/run" "$R/etc/sv/tux-zram
 # seatd se queda (ver arriba): lo necesita Xorg, no solo Wayland.
 for t in getty-tty3 getty-tty4 getty-tty5 getty-tty6 getty-ttyS0 getty-ttyv0; do
 	rm -f "$R/etc/runit/runsvdir/default/$t"
+done
+
+# Deshabilitar servicios pesados que no se usan en hardware antiguo (1 GB RAM):
+# Bluetooth y la cola de impresion (CUPS) consumen RAM y CPU en reposo.
+# Se quitan de runit (init por defecto) y de sysvinit, por si se arranca
+# con ese init. Los paquetes siguen instalados por si se necesitan despues.
+for svc in bluetooth cups; do
+	rm -f "$R/etc/runit/runsvdir/default/$svc"
+	for rc in 2 3 4 5; do
+		rm -f "$R/etc/rc${rc}.d/"*"${svc}"* 2>/dev/null || true
+	done
 done
 mkdir -p "$R/run/connman"
 [ -e "$R/etc/resolv.conf" ] && [ ! -L "$R/etc/resolv.conf" ] && rm -f "$R/etc/resolv.conf"

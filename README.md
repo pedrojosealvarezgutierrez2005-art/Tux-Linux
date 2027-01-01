@@ -272,7 +272,7 @@ lleva Android y el Aspire One tiene 1 GB. Hacer un motor nuevo de Android
 Tux Linux incluye un repositorio apt propio (GitHub Pages).
 
 - URL del repo apt: https://pedrojosealvarezgutierrez2005-art.github.io/Tux-Linux
-- Paquete: tux-linux 1.0-7 (contiene los scripts y configuracion de Tux).
+- Paquete: tux-linux 1.0-8 (contiene los scripts y configuracion de Tux).
 
 Para actualizar:
 
@@ -281,6 +281,30 @@ Para actualizar:
 O manualmente: sudo apt-get update && sudo apt-get upgrade.
 
 Las nuevas versiones del ISO se publican en Releases.
+
+## Instalacion dual boot (sin borrar datos)
+
+La ISO instalable (`Tux-Linux-1.0-i386-install.iso`) incluye el instalador de
+texto de antiX (`cli-installer`), accesible desde el menu como "Instalar Tux
+Linux".
+
+Pasos recomendados:
+
+1. Haz copia de seguridad de tus datos importantes.
+2. Arranca desde la ISO instalable (USB/DVD).
+3. Abre el menu y elige "Instalar Tux Linux".
+4. En el instalador, elige "Regular install" y selecciona el disco.
+5. Deja espacio libre: redimensiona la particion existente con GParted (desde
+   el Live) si es necesario, o usa espacio no asignado.
+6. Crea una particion para Tux Linux (ext4) y, si quieres, una de swap o zram.
+7. El instalador configura GRUB para arranque dual (Tux Linux + sistema
+   existente). No borra datos si se deja espacio libre.
+8. Reinicia y elige el sistema en el menu de GRUB.
+
+Notas:
+- El instalador es de texto; sigue las instrucciones en pantalla.
+- Si el disco esta lleno, libera espacio primero.
+- zRAM se activa por defecto (50 % de la RAM) para equipos con 1 GB.
 
 ## Soporte
 
@@ -292,6 +316,18 @@ Las nuevas versiones del ISO se publican en Releases.
 
 - Telegram: https://t.me/Peterjosep
 - Se aceptan donaciones para apoyar el desarrollo de Tux Linux.
+
+## GitHub Projects (tablero Kanban)
+
+Sugerencia de columnas para gestionar tareas:
+
+- Backlog: ideas y mejoras futuras.
+- To do: tareas listas para empezar.
+- In progress: trabajo en curso.
+- Review: cambios por revisar o probar.
+- Done: completado y publicado.
+
+Etiquetas sugeridas: `bug`, `feature`, `docs`, `build`, `iso`, `hardware`.
 
 ## Licencia
 

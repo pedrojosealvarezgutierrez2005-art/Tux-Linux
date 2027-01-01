@@ -1,4 +1,20 @@
 #!/bin/sh
-# Tux Linux 1.0 - navegador ligero (NetSurf)
-export GTK2_RC_FILES="$HOME/.gtkrc-2.0"
+# Tux Linux: navegador web ultraligero.
+# Preferimos Falkon (QtWebEngine) si esta instalado; si no, caemos a
+# NetSurf, que usa muchisima menos RAM y arranca al instante.
+# Las opciones de Chromium reducen el consumo de RAM y CPU en un Atom.
+PATH=/usr/local/bin:/usr/bin:/bin
+export PATH
+
+if command -v falkon >/dev/null 2>&1; then
+    export QTWEBENGINE_CHROMIUM_FLAGS="\
+--disable-gpu \
+--disable-software-rasterizer \
+--disable-smooth-scrolling \
+--memory-pressure-off \
+--js-flags=--max-old-space-size=128"
+    exec falkon "$@"
+fi
+
+# Alternativa ultraligera si Falkon no esta instalado.
 exec netsurf-gtk "$@"

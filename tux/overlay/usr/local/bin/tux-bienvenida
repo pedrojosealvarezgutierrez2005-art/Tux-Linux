@@ -26,6 +26,7 @@ BULLETS = [
     ("tux-asistente", "Asistente y Enlace", "pregunta al Asistente (Ctrl+Alt+J) o conecta tu teléfono con Tux Enlace."),
     ("tux-notificaciones", "Notificaciones", "campana de la barra vertical: reloj, No molestar y avisos."),
     ("tux-captura", "Capturas", "Impr Pant (Print) guarda una captura en Imágenes."),
+    ("tux-github", "GitHub y guías", "código, capturas y guía de instalación dual boot en el repositorio."),
 ]
 
 
@@ -74,13 +75,18 @@ class Bienvenida(Gtk.Window):
 
         btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         btns.set_halign(Gtk.Align.END)
+        b0 = T.button("GitHub", icon="tux", onclick=self.open_github)
         b1 = T.button("Abrir Centro Tux", icon="tux-centro", onclick=self.open_centro)
         b2 = T.button("Entendido", icon="tux-check", onclick=self.close)
+        btns.pack_start(b0, False, False, 0)
         btns.pack_start(b1, False, False, 0)
         btns.pack_start(b2, False, False, 0)
         root.pack_start(btns, False, False, 0)
 
         self.set_default_size(560, 420)
+
+    def open_github(self):
+        T.spawn("xdg-open https://github.com/pedrojosealvarezgutierrez2005-art/Tux-Linux")
 
     def open_centro(self):
         T.spawn("/usr/local/bin/tux-centro")

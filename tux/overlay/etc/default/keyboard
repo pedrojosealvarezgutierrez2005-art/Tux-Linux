@@ -1,5 +1,6 @@
+# Tux Linux: teclado por defecto en ingles britanico (UK).
 XKBMODEL="pc105"
-XKBLAYOUT="es"
+XKBLAYOUT="gb"
 XKBVARIANT=""
 XKBOPTIONS=""
 BACKSPACE="guess"

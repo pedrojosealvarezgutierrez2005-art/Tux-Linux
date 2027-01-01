@@ -1,0 +1,71 @@
+#!/bin/sh
+# Tux Linux: show system information (RAM, disk, CPU) in a clear, coloured way.
+# Messages in British English.
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+printf "${BOLD}${CYAN}=== Tux Linux System Information ===${RESET}\n\n"
+
+# CPU
+printf "${BOLD}${BLUE}CPU:${RESET} "
+if [ -r /proc/cpuinfo ]; then
+    CPU_MODEL=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ *//')
+    CPU_CORES=$(grep -c '^processor' /proc/cpuinfo)
+    printf "%s (%s cores)\n" "${CPU_MODEL:-unknown}" "$CPU_CORES"
+else
+    printf "unknown\n"
+fi
+
+# RAM
+printf "${BOLD}${BLUE}RAM:${RESET} "
+if command -v free >/dev/null 2>&1; then
+    RAM_TOTAL=$(free -h | awk '/^Mem:/ {print $2}')
+    RAM_USED=$(free -h | awk '/^Mem:/ {print $3}')
+    RAM_AVAIL=$(free -h | awk '/^Mem:/ {print $7}')
+    printf "Total: %s, Used: %s, Available: %s\n" "$RAM_TOTAL" "$RAM_USED" "$RAM_AVAIL"
+else
+    printf "unknown\n"
+fi
+
+# Swap / ZRAM
+printf "${BOLD}${BLUE}Swap:${RESET} "
+if command -v zramctl >/dev/null 2>&1; then
+    ZRAM_INFO=$(zramctl 2>/dev/null | tail -n +2)
+    if [ -n "$ZRAM_INFO" ]; then
+        printf "ZRAM active\n"
+        echo "$ZRAM_INFO" | while read -r line; do
+            printf "  %s\n" "$line"
+        done
+    else
+        printf "no ZRAM\n"
+    fi
+else
+    printf "unknown\n"
+fi
+
+# Disk
+printf "${BOLD}${BLUE}Disk:${RESET}\n"
+if command -v df >/dev/null 2>&1; then
+    df -h / 2>/dev/null | tail -n +2 | while read -r fs size used avail pct mount; do
+        printf "  %s: %s total, %s used, %s available (%s)\n" "$mount" "$size" "$used" "$avail" "$pct"
+    done
+else
+    printf "  unknown\n"
+fi
+
+# OS
+printf "\n${BOLD}${BLUE}OS:${RESET} "
+if [ -r /etc/os-release ]; then
+    . /etc/os-release
+    printf "%s\n" "${PRETTY_NAME:-unknown}"
+else
+    printf "unknown\n"
+fi
+
+printf "\n${BOLD}${GREEN}All systems operational.${RESET}\n"

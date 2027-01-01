@@ -1,0 +1,19 @@
+#!/bin/sh
+# Tux Linux: update the system with a single command.
+# Messages in British English.
+
+echo "Updating package lists..."
+if apt-get update; then
+    echo "Package lists updated."
+else
+    echo "Failed to update package lists." >&2
+    exit 1
+fi
+
+echo "Upgrading installed packages..."
+if apt-get upgrade -y; then
+    echo "System updated successfully."
+else
+    echo "Upgrade encountered errors." >&2
+    exit 1
+fi
