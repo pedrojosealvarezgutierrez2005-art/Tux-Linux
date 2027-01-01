@@ -314,7 +314,7 @@ fi
 # 2f. Kit de desarrollo ligero + diccionarios britanicos -----------------------
 log "Instalando kit de desarrollo ligero (geany, git, python3, ...)"
 if [ ! -x "$R/usr/bin/geany" ]; then
-    chroot_install "devtools-install.log" geany git python3 python3-venv curl wget tmux hunspell-en-gb aspell-en-gb
+    chroot_install "devtools-install.log" geany git python3 python3-venv curl wget tmux hunspell-es aspell-es
     chroot_install "neofetch-install.log" neofetch
 fi
 

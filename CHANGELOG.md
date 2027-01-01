@@ -12,7 +12,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Navegador Falkon con configuración pre-optimizada; alternativa NetSurf.
 - Kit de desarrollo ligero: geany, git, python3, python3-venv, curl, wget, tmux.
 - Scripts de automatización: `tux-update`, `tux-clean`, `tux-info`.
-- Diccionarios británicos: hunspell-en-gb, aspell-en-gb; teclado UK por defecto.
+- Diccionarios en español: hunspell-es, aspell-es; teclado ES por defecto.
 - Pantalla de bienvenida con enlace a GitHub y guías.
 - Scripts de rendimiento: deshabilitación de bluetooth y CUPS en hardware antiguo.
 
